@@ -9,6 +9,7 @@ import type { Overlay, OverlayProps } from "@/lib/kml";
 import type { RouteZone } from "@/lib/route-zones";
 import type { ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { loadAirports, type Airport } from "@/lib/airports";
+import { loadAipPoints } from "@/lib/aip";
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 
@@ -24,7 +25,7 @@ type Props = {
   trackUp: boolean;
   onUserPan: () => void;
   onSelectAirport: (a: Airport) => void;
-  onSelectPoint: (p: LatLon) => void;
+  onSelectPoint: (p: LatLon, name?: string) => void;
   onSelectFeature: (f: { props: OverlayProps; point: LatLon | null }) => void;
 };
 
@@ -43,6 +44,8 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
+  /** El evento «load» ya ocurrió (map.loaded() sigue en falso mientras cargan teselas). */
+  const ready = useRef(false);
   const airportsById = useRef(new Map<string, Airport>());
   const airportsGeo = useRef<GeoJSON.FeatureCollection>(empty);
   const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint, onSelectFeature });
@@ -50,7 +53,8 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const routeZones = useRouteZones();
   const zoneFilter = settings.zoneMode === "todas" ? null : routeZones;
   const overlayState = useRef({ overlays, hidden: settings.hiddenLayers, zones: zoneFilter });
-  const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips });
+  const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints });
+  const aipGeo = useRef<GeoJSON.FeatureCollection | null>(null);
   const styleId = useRef(settings.mapStyle);
   const terrain3d = useRef(settings.terrain3d);
 
@@ -61,9 +65,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     zoomOut: () => mapRef.current?.zoomOut(),
     fitTo: (pts) => {
       const map = mapRef.current;
-      if (!map || pts.length === 0) return;
-      const lons = pts.map((p) => p.lon), lats = pts.map((p) => p.lat);
-      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 80, maxZoom: 11, duration: 800 });
+      if (map) fitPoints(map, pts, ready.current);
     },
     flyTo: (p, zoom) => mapRef.current?.flyTo({ center: [p.lon, p.lat], zoom: zoom ?? Math.max(mapRef.current.getZoom(), 10) }),
   }));
@@ -99,12 +101,19 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     });
 
     // Empezar con la atribución plegada (botón «i»), para no tapar los controles.
+    map.once("load", () => {
+      ready.current = true;
+      // Al abrir la app con una ruta guardada y sin posición GPS, mostrar la ruta completa.
+      const d = data.current;
+      if (!d.fix && d.route.length > 1) fitPoints(map, d.route, true);
+    });
     map.once("load", () => container.current?.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"));
 
     map.on("style.load", () => {
       addOverlays(map, styleId.current === "satelite");
       apply3d(map, terrain3d.current, false);
       refreshOverlays(map, data.current, airportsGeo.current);
+      if (aipGeo.current) (map.getSource("aip-pts") as GeoJSONSource | undefined)?.setData(aipGeo.current);
       syncKmlLayers(map, overlayState.current.overlays, overlayState.current.hidden, overlayState.current.zones);
     });
 
@@ -121,6 +130,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       const ident = feats[0]?.properties?.ident as string | undefined;
       const apt = ident ? airportsById.current.get(ident) : undefined;
       if (apt) return handlers.current.onSelectAirport(apt);
+      const fixHit = map.getLayer("aip-pt") && map.getLayoutProperty("aip-pt", "visibility") !== "none"
+        ? map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: ["aip-pt"] })[0]
+        : undefined;
+      if (fixHit?.geometry.type === "Point") {
+        const [lon, lat] = fixHit.geometry.coordinates;
+        return handlers.current.onSelectPoint({ lat, lon }, String(fixHit.properties?.name ?? ""));
+      }
       // Capas KML: primero puntos, luego líneas y zonas.
       const kmlLayers = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith("kml-") && !id.endsWith("-label"));
       const hits = kmlLayers.length
@@ -171,10 +187,25 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
 
   // Actualizar capas propias cuando cambian los datos.
   useEffect(() => {
-    data.current = { fix, target, route, recording, showAirstrips: settings.showAirstrips };
+    data.current = { fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints };
     const map = mapRef.current;
     if (map?.getSource("route")) refreshOverlays(map, data.current, null);
-  }, [fix, target, route, recording, settings.showAirstrips]);
+  }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints]);
+
+  // Puntos significativos del AIP: se descargan la primera vez que se activan.
+  useEffect(() => {
+    if (!settings.showAipPoints || aipGeo.current) return;
+    let alive = true;
+    loadAipPoints().then((pts) => {
+      if (!alive) return;
+      aipGeo.current = {
+        type: "FeatureCollection",
+        features: pts.map(([name, lat, lon]) => ({ type: "Feature", properties: { name }, geometry: { type: "Point", coordinates: [lon, lat] } })),
+      };
+      (mapRef.current?.getSource("aip-pts") as GeoJSONSource | undefined)?.setData(aipGeo.current);
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [settings.showAipPoints]);
 
   // Capas KML importadas.
   useEffect(() => {
@@ -220,6 +251,17 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   );
 });
 
+/** Encuadra unos puntos; si el mapa aún no terminó de cargar, lo hace al terminar. */
+function fitPoints(map: MLMap, pts: LatLon[], ready: boolean) {
+  if (pts.length === 0) return;
+  const lons = pts.map((p) => p.lon), lats = pts.map((p) => p.lat);
+  const fit = () => map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], {
+    padding: { top: 110, bottom: 150, left: 50, right: 90 }, maxZoom: 11, duration: ready ? 800 : 0,
+  });
+  if (ready) fit();
+  else map.once("load", fit);
+}
+
 function lastKnown(): LatLon | null {
   try {
     const f = JSON.parse(localStorage.getItem("rumbo.lastFix") ?? "null");
@@ -262,6 +304,7 @@ function addOverlays(map: MLMap, satellite: boolean) {
   map.addSource("route-pts", { type: "geojson", data: empty });
   map.addSource("direct", { type: "geojson", data: empty });
   map.addSource("track", { type: "geojson", data: empty });
+  map.addSource("aip-pts", { type: "geojson", data: empty });
 
   map.addLayer({
     id: "track-line", type: "line", source: "track",
@@ -308,6 +351,16 @@ function addOverlays(map: MLMap, satellite: boolean) {
   }
 
   map.addLayer({
+    id: "aip-pt", type: "circle", source: "aip-pts", minzoom: 6,
+    layout: { visibility: "none" },
+    paint: { "circle-radius": 3.5, "circle-color": "#ffd60a", "circle-stroke-color": "#0a0e13", "circle-stroke-width": 1 },
+  });
+  map.addLayer({
+    id: "aip-pt-label", type: "symbol", source: "aip-pts", minzoom: 8,
+    layout: { visibility: "none", "text-field": ["get", "name"], "text-font": LABEL_FONT, "text-size": 10, "text-offset": [0, 0.9], "text-anchor": "top", "text-optional": true },
+    paint: { "text-color": "#ffe680", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
+  });
+  map.addLayer({
     id: "route-pt", type: "circle", source: "route-pts",
     paint: { "circle-radius": 9, "circle-color": "#e040fb", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
   });
@@ -315,6 +368,14 @@ function addOverlays(map: MLMap, satellite: boolean) {
     id: "route-pt-num", type: "symbol", source: "route-pts",
     layout: { "text-field": ["get", "n"], "text-font": LABEL_FONT_BOLD, "text-size": 11, "text-allow-overlap": true },
     paint: { "text-color": "#fff" },
+  });
+  map.addLayer({
+    id: "route-pt-label", type: "symbol", source: "route-pts", minzoom: 7,
+    layout: {
+      "text-field": ["get", "label"], "text-font": LABEL_FONT_BOLD, "text-size": 11,
+      "text-anchor": "left", "text-offset": [1.1, 0], "text-optional": true,
+    },
+    paint: { "text-color": "#f6c8ff", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
   });
 }
 
@@ -372,9 +433,10 @@ function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[], zones:
 type OverlayData = {
   fix: LatLon | null;
   target: LatLon | null;
-  route: LatLon[];
+  route: (LatLon & { name?: string; ident?: string; note?: string })[];
   recording: [number, number, number | null, number][] | null;
   showAirstrips: boolean;
+  showAipPoints: boolean;
 };
 
 function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCollection | null) {
@@ -394,7 +456,7 @@ function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCo
   set("route", line(routeCoords));
   set("route-pts", {
     type: "FeatureCollection",
-    features: d.route.map((p, i) => ({ type: "Feature", properties: { n: String(i + 1) }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
+    features: d.route.map((p, i) => ({ type: "Feature", properties: { n: String(i + 1), label: [p.ident ?? p.name, p.note].filter(Boolean).join("\n") }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
   });
   set("direct", line(d.fix && d.target ? greatCircle(d.fix, d.target) : []));
   set("track", line((d.recording ?? []).map((p) => [p[0], p[1]])));
@@ -403,6 +465,8 @@ function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCo
   for (const id of ["apt-circle-S", "apt-label-S", "apt-circle-W", "apt-label-W"]) {
     if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
   }
+  const aipVis = d.showAipPoints ? "visible" : "none";
+  for (const id of ["aip-pt", "aip-pt-label"]) if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", aipVis);
 }
 
 const AIRCRAFT_SVG = `<svg width="44" height="44" viewBox="0 0 24 24" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,.8))">

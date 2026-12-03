@@ -5,6 +5,7 @@ import QRCode from "qrcode";
 import { searchAirports, toWaypoint } from "@/lib/airports";
 import { bearingDeg, distanceNm, fmt3 } from "@/lib/geo";
 import { routeShareUrl } from "@/lib/route-share";
+import { loadAipPoints, searchAipPoints, type AipPoint } from "@/lib/aip";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
 import { useRouteZones } from "./overlays-provider";
@@ -23,6 +24,9 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
   const [q, setQ] = useState("");
   const [sharing, setSharing] = useState(false);
   const results = useMemo(() => (airports ? searchAirports(airports, q, 8) : []), [airports, q]);
+  const [aipPts, setAipPts] = useState<AipPoint[]>([]);
+  useEffect(() => { loadAipPoints().then(setAipPts).catch(() => {}); }, []);
+  const fixes = useMemo(() => searchAipPoints(aipPts, q, 6), [aipPts, q]);
   const tas = settings.plannedTas || 100;
 
   const legs = route.map((w, i) => {
@@ -38,11 +42,21 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
       <div className="relative">
         <label className="flex items-center gap-2 rounded-xl bg-surface-2 px-3 py-2.5">
           <IconSearch width={18} height={18} className="text-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Añadir aeródromo: OACI, nombre o ciudad"
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Añadir aeródromo o punto AIP (OACI, nombre, fijo)"
             className="min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted md:text-sm" />
         </label>
-        {results.length > 0 && (
+        {results.length + fixes.length > 0 && (
           <ul className="absolute inset-x-0 top-full z-20 mt-1 max-h-72 divide-y divide-line overflow-y-auto rounded-xl border border-line bg-surface-2 shadow-2xl">
+            {fixes.map(([name, lat, lon]) => (
+              <li key={`fix-${name}-${lat}`}>
+                <button onClick={() => { addToRoute({ lat, lon, name, ident: name }); setQ(""); }}
+                  className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-3 active:bg-surface-3">
+                  <span className="w-16 shrink-0 font-mono text-sm font-bold">{name}</span>
+                  <span className="min-w-0 flex-1 truncate text-sm text-muted">Punto significativo AIP</span>
+                  <span className="text-xs text-muted">▲</span>
+                </button>
+              </li>
+            ))}
             {results.map((a) => (
               <li key={a.ident}>
                 <button onClick={() => { addToRoute(toWaypoint(a)); setQ(""); }}
@@ -86,7 +100,8 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-route text-xs font-bold text-white">{i + 1}</span>
                   <button className="min-w-0 flex-1 text-left" onClick={() => { activateRoute(i); onNavigate?.(); }} title="Navegar desde aquí">
                     <span className="block truncate font-mono text-sm font-semibold">{w.ident ?? w.name}</span>
-                    {w.ident && <span className="block truncate text-xs text-muted">{w.name}</span>}
+                    {w.ident && w.name !== w.ident && <span className="block truncate text-xs text-muted">{w.name}</span>}
+                    {w.note && <span className="block truncate font-mono text-xs text-warn">{w.note}</span>}
                   </button>
                   <button className="p-1.5 text-muted disabled:opacity-30" disabled={i === 0} onClick={() => moveInRoute(w.id, -1)} aria-label="Subir"><IconUp width={18} height={18} /></button>
                   <button className="p-1.5 text-muted disabled:opacity-30" disabled={i === route.length - 1} onClick={() => moveInRoute(w.id, 1)} aria-label="Bajar"><IconDown width={18} height={18} /></button>

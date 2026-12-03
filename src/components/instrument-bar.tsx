@@ -51,7 +51,7 @@ export function InstrumentBar() {
           {fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
         </span>
         {target ? (
-          <span className="truncate font-medium text-route">→ {target.ident ?? target.name}</span>
+          <span className="truncate font-medium text-route">→ {target.ident ?? target.name}{target.note && <span className="ml-1.5 font-mono text-warn">{target.note}</span>}</span>
         ) : (
           <span className="text-muted">Sin destino</span>
         )}

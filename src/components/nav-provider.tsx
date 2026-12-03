@@ -14,7 +14,13 @@ export type Fix = LatLon & {
   time: number;
 };
 
-export type Waypoint = LatLon & { id: string; name: string; ident?: string };
+export type Waypoint = LatLon & {
+  id: string;
+  name: string;
+  ident?: string;
+  /** Restricción o función del punto en un procedimiento (p. ej. «IAF · 6900 FT+»). */
+  note?: string;
+};
 
 export type TrackPoint = [lon: number, lat: number, altFt: number | null, time: number];
 
@@ -39,6 +45,8 @@ export type Settings = {
   plannedTas: number;
   /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
   hiddenLayers: string[];
+  /** Mostrar los puntos significativos del AIP de Chile en el mapa. */
+  showAipPoints: boolean;
   /** "ruta": solo las zonas que cruza la ruta o el Direct-To; "todas": todas las zonas. */
   zoneMode: "ruta" | "todas";
 };
@@ -76,7 +84,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, hiddenLayers: [], zoneMode: "ruta" };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, hiddenLayers: [], showAipPoints: false, zoneMode: "ruta" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

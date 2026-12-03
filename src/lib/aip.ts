@@ -35,3 +35,60 @@ export function dgacLinks(icao: string) {
     { label: "NOTAM", href: `https://aipchile.dgac.gob.cl/notam?designador=${icao}` },
   ];
 }
+
+/** Punto de un procedimiento codificado (SID, STAR o IAC), con restricciones. */
+export type AipProcPoint = { id: string; lat: number; lon: number; note: string | null; role: string | null };
+export type AipProc = {
+  /** Carta de origen, p. ej. "SID 5" o "IAC 1". */
+  chart: string;
+  type: "SID" | "STAR" | "IAC";
+  name: string;
+  points: AipProcPoint[];
+  /** Índice desde el que empiezan los puntos de la aproximación frustrada. */
+  missedFrom: number | null;
+};
+
+let procsCache: Promise<Record<string, AipProc[]>> | null = null;
+
+export function loadAipProcs(): Promise<Record<string, AipProc[]>> {
+  procsCache ??= fetch("/data/aip-procs.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP procs: ${r.status}`);
+      return r.json() as Promise<Record<string, AipProc[]>>;
+    })
+    .catch((e) => {
+      procsCache = null;
+      throw e;
+    });
+  return procsCache;
+}
+
+/** Puntos significativos del AIP: [nombre, lat, lon]. */
+export type AipPoint = [name: string, lat: number, lon: number];
+let pointsCache: Promise<AipPoint[]> | null = null;
+
+export function loadAipPoints(): Promise<AipPoint[]> {
+  pointsCache ??= fetch("/data/aip-points.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP points: ${r.status}`);
+      return r.json() as Promise<AipPoint[]>;
+    })
+    .catch((e) => {
+      pointsCache = null;
+      throw e;
+    });
+  return pointsCache;
+}
+
+export function searchAipPoints(list: AipPoint[], query: string, limit = 6): AipPoint[] {
+  const q = query.trim().toUpperCase();
+  if (q.length < 2) return [];
+  const starts = list.filter((p) => p[0].startsWith(q));
+  return starts.sort((a, b) => a[0].length - b[0].length || a[0].localeCompare(b[0])).slice(0, limit);
+}
+
+/** Texto de restricción de un punto: función (IAF, FAF…) y altitud/velocidad. */
+export const procNote = (p: AipProcPoint) => [p.role, p.note].filter(Boolean).join(" · ") || undefined;
+
+/** Etiqueta corta de un procedimiento sin el prefijo de la carta. */
+export const procShortName = (p: AipProc) => p.name.startsWith(p.chart) ? p.name.slice(p.chart.length).trim() || p.name : p.name;

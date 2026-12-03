@@ -24,7 +24,7 @@ const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: f
 
 type Panel =
   | { kind: "airport"; airport: Airport }
-  | { kind: "point"; point: LatLon }
+  | { kind: "point"; point: LatLon; name?: string }
   | { kind: "import"; wps: Omit<Waypoint, "id">[] }
   | { kind: "feature"; props: OverlayProps; point: LatLon | null }
   | { kind: "direct" | "nearest" | "route" | "layers" }
@@ -50,12 +50,18 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
   // Al añadir puntos a la ruta sin estar siguiendo al avión, encuadrar la ruta completa.
   const routeLen = nav.route.length;
-  const prevLen = useRef(routeLen);
+  // Empieza en 0: al abrir la app con una ruta guardada, también se encuadra.
+  const prevLen = useRef(0);
+  const firstId = nav.route[0]?.id;
+  const prevFirst = useRef(firstId);
   useEffect(() => {
+    // También al reemplazar la ruta entera (p. ej. al cargar un procedimiento del AIP).
     const grew = routeLen > prevLen.current;
+    const replaced = !!firstId && !!prevFirst.current && firstId !== prevFirst.current && routeLen > 1;
     prevLen.current = routeLen;
-    if (grew && (!fix || !follow)) mapRef.current?.fitTo(nav.route);
-  }, [routeLen, nav.route, fix, follow]);
+    prevFirst.current = firstId;
+    if ((grew || replaced) && (!fix || !follow)) mapRef.current?.fitTo(nav.route);
+  }, [routeLen, firstId, nav.route, fix, follow]);
 
   const importRoute = async (wps: Omit<Waypoint, "id">[]) => {
     // Recuperar el nombre completo de cada aeródromo, que no viaja en el enlace.
@@ -92,7 +98,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         trackUp={trackUp}
         onUserPan={() => setFollow(false)}
         onSelectAirport={(a) => setPanel({ kind: "airport", airport: a })}
-        onSelectPoint={(p) => setPanel({ kind: "point", point: p })}
+        onSelectPoint={(p, name) => setPanel({ kind: "point", point: p, name })}
         onSelectFeature={(f) => setPanel({ kind: "feature", ...f })}
       />
 
@@ -147,13 +153,13 @@ export function MapScreen({ visible }: { visible: boolean }) {
       )}
 
       {panel?.kind === "point" && (
-        <Sheet title="Punto en el mapa" onClose={() => setPanel(null)}>
+        <Sheet title={panel.name ? `${panel.name} · punto AIP` : "Punto en el mapa"} onClose={() => setPanel(null)}>
           <p className="mb-4 font-mono text-sm text-muted">{formatCoord(panel.point)}</p>
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="route" onClick={() => { directTo({ ...panel.point, name: shortCoord(panel.point) }); setPanel(null); setFollow(true); }}>
+            <Button variant="route" onClick={() => { directTo(panel.name ? { ...panel.point, name: panel.name, ident: panel.name } : { ...panel.point, name: shortCoord(panel.point) }); setPanel(null); setFollow(true); }}>
               <IconDirect width={18} height={18} /> Direct-To
             </Button>
-            <Button onClick={() => { addToRoute({ ...panel.point, name: `WP${nav.route.length + 1}` }); setPanel(null); }}>
+            <Button onClick={() => { addToRoute(panel.name ? { ...panel.point, name: panel.name, ident: panel.name } : { ...panel.point, name: `WP${nav.route.length + 1}` }); setPanel(null); }}>
               <IconRoute width={18} height={18} /> Añadir a ruta
             </Button>
           </div>

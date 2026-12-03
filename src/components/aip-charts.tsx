@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AIP_TYPE_LABEL, dgacLinks, loadAipIndex, type AipAerodrome, type AipChart, type AipChartType } from "@/lib/aip";
+import {
+  AIP_TYPE_LABEL, dgacLinks, loadAipIndex, loadAipProcs, procNote, procShortName,
+  type AipAerodrome, type AipChart, type AipChartType, type AipProc,
+} from "@/lib/aip";
+import { loadAirports, toWaypoint, type Airport } from "@/lib/airports";
+import { useNav, type Waypoint } from "./nav-provider";
 import { IconClose, IconMinus, IconPlus } from "./icons";
 
 const TYPE_ORDER: AipChartType[] = ["VAC", "AD", "IAC", "SID", "STAR", "AD2"];
@@ -17,9 +22,68 @@ export function useAipAerodrome(icao: string | undefined) {
   return icao ? ad : null;
 }
 
+function useAipProcs(icao: string) {
+  const [procs, setProcs] = useState<AipProc[]>([]);
+  const [airport, setAirport] = useState<Airport | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadAipProcs().then((all) => alive && setProcs(all[icao] ?? [])).catch(() => {});
+    loadAirports().then((l) => alive && setAirport(l.find((a) => a.ident === icao) ?? null)).catch(() => {});
+    return () => { alive = false; };
+  }, [icao]);
+  return { procs, airport };
+}
+
+/** La carta a la que pertenece un procedimiento: «SID 5» casa con «SID 5» o «SID 5 RWY 17». */
+const chartOf = (p: AipProc, charts: AipChart[]) =>
+  charts.find((c) => c.type === p.type && (c.label === p.chart || c.label.startsWith(p.chart + " ")));
+
+type Wp = Omit<Waypoint, "id">;
+const sameWp = (a: Wp, b: Wp) => (a.ident && a.ident === b.ident) || (Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4);
+
+/** Puntos que se cargan de un procedimiento. La aproximación frustrada no entra en la ruta. */
+function procPoints(p: AipProc): Wp[] {
+  const pts = p.missedFrom != null ? p.points.slice(0, p.missedFrom) : p.points;
+  return pts.map((x) => ({ lat: x.lat, lon: x.lon, ident: x.id, name: x.id, note: procNote(x) }));
+}
+
+/**
+ * Inserta un procedimiento en la ruta. SID: sale del aeródromo; STAR: termina en él;
+ * IAC: termina en el punto de aproximación frustrada. Al añadir, se respeta un aeródromo
+ * que ya esté al inicio (SID) o al final (STAR/IAC) de la ruta.
+ */
+function buildRoute(p: AipProc, airport: Airport | null, route: Wp[], mode: "replace" | "append"): Wp[] {
+  const pts = procPoints(p);
+  const apt = airport ? toWaypoint(airport) : null;
+  const isApt = (w: Wp | undefined) => !!w && !!apt && w.ident === apt.ident;
+  let out: Wp[];
+  if (p.type === "SID") {
+    const sid = apt ? [apt, ...pts] : pts;
+    if (mode === "replace") out = sid;
+    else if (isApt(route[0])) out = [...sid, ...route.slice(1)];
+    else out = [...route, ...sid];
+  } else {
+    const tail = p.type === "STAR" && apt ? [...pts, apt] : pts;
+    if (mode === "replace") out = tail;
+    else {
+      const base = isApt(route[route.length - 1]) ? route.slice(0, -1) : route;
+      out = [...base, ...tail];
+      if (p.type === "IAC" && apt && isApt(route[route.length - 1])) out.push(apt);
+    }
+  }
+  // Un punto repetido al unir tramos (fin de STAR = IAF) se deja una vez, con la restricción más reciente.
+  return out.reduce<Wp[]>((acc, w) => {
+    const prev = acc[acc.length - 1];
+    if (prev && sameWp(prev, w)) acc[acc.length - 1] = { ...prev, note: w.note ?? prev.note };
+    else acc.push(w);
+    return acc;
+  }, []);
+}
+
 /** Cartas del AIP de Chile para un aeródromo, agrupadas por tipo, con visor a pantalla completa. */
 export function AipCharts({ icao }: { icao: string }) {
   const ad = useAipAerodrome(icao);
+  const { procs, airport } = useAipProcs(icao);
   const isChile = /^SC[A-Z]{2}$/.test(icao);
   const available = useMemo(() => TYPE_ORDER.filter((t) => ad?.charts.some((c) => c.type === t)), [ad]);
   const [type, setType] = useState<AipChartType | null>(null);
@@ -60,15 +124,35 @@ export function AipCharts({ icao }: { icao: string }) {
             ))}
           </div>
           <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
-            {ad.charts.filter((c) => c.type === current).map((c, i) => (
-              <li key={i}>
-                <button onClick={() => setOpen(c)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-surface-3 active:bg-surface-3">
-                  <span className="min-w-0 truncate text-sm font-medium">{c.label}</span>
-                  <span className="shrink-0 text-xs text-muted">{c.pages.length > 1 ? `${c.pages.length} págs.` : "Ver"} ›</span>
-                </button>
-              </li>
-            ))}
+            {ad.charts.filter((c) => c.type === current).map((c, i) => {
+              const mine = procs.filter((p) => chartOf(p, ad.charts) === c);
+              return (
+                <li key={`${c.type}:${c.label}:${i}`}>
+                  <button onClick={() => setOpen(c)} className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left hover:bg-surface-3 active:bg-surface-3">
+                    <span className="min-w-0 truncate text-sm font-medium">{c.label}</span>
+                    <span className="shrink-0 text-xs text-muted">{c.pages.length > 1 ? `${c.pages.length} págs.` : "Ver carta"} ›</span>
+                  </button>
+                  {mine.length > 0 && <ProcList procs={mine} airport={airport} />}
+                </li>
+              );
+            })}
+            {(() => {
+              const orphan = procs.filter((p) => p.type === current && !chartOf(p, ad.charts));
+              return orphan.length > 0 && (
+                <li>
+                  <p className="px-3 pt-2.5 pb-1 text-sm font-medium">Otros procedimientos</p>
+                  <ProcList procs={orphan} airport={airport} />
+                </li>
+              );
+            })()}
           </ul>
+          {current && ["SID", "STAR", "IAC"].includes(current) && (
+            <p className="mt-1.5 text-[11px] text-muted">
+              {procs.some((p) => p.type === current)
+                ? "Toca un procedimiento para cargar sus puntos con altitudes y velocidades. Los arcos (RF) se dibujan como tramos rectos: vuela siempre según la carta."
+                : "Este aeródromo no publica tablas de codificación para estos procedimientos; solo está la carta."}
+            </p>
+          )}
           <button onClick={saveOffline} disabled={offline !== "idle"}
             className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-xs font-semibold text-muted disabled:opacity-70">
             {offline === "idle" ? `Guardar las ${ad.charts.length} cartas para usar sin conexión` : offline === "loading" ? "Guardando cartas…" : "Cartas guardadas en este dispositivo ✓"}
@@ -78,6 +162,65 @@ export function AipCharts({ icao }: { icao: string }) {
       )}
       {open && <ChartViewer chart={open} icao={icao} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** Procedimientos codificados de una carta, con carga directa en la ruta. */
+function ProcList({ procs, airport }: { procs: AipProc[]; airport: Airport | null }) {
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
+  return (
+    <ul className="space-y-1 px-2 pb-2">
+      {procs.map((p, i) => (
+        <li key={i} className="rounded-lg bg-surface">
+          <button onClick={() => setOpenIdx(openIdx === i ? null : i)} aria-expanded={openIdx === i}
+            className="flex w-full items-center gap-2 px-2.5 py-2 text-left">
+            <span className="rounded bg-route/20 px-1.5 py-0.5 text-[10px] font-bold text-route">{p.type}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold">{procShortName(p)}</span>
+            <span className="shrink-0 text-xs text-muted">{(p.missedFrom ?? p.points.length)} pts {openIdx === i ? "▴" : "▾"}</span>
+          </button>
+          {openIdx === i && <ProcDetail proc={p} airport={airport} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ProcDetail({ proc, airport }: { proc: AipProc; airport: Airport | null }) {
+  const { route, replaceRoute } = useNav();
+  const [done, setDone] = useState<string | null>(null);
+  const main = proc.missedFrom != null ? proc.points.slice(0, proc.missedFrom) : proc.points;
+  const missed = proc.missedFrom != null ? proc.points.slice(proc.missedFrom) : [];
+  const load = (mode: "replace" | "append") => {
+    const next = buildRoute(proc, airport, route, mode);
+    replaceRoute(next);
+    setDone(mode === "replace" ? `Ruta cargada: ${next.length} puntos` : `Añadido a tu ruta: ahora tiene ${next.length} puntos`);
+  };
+  return (
+    <div className="border-t border-line px-2.5 pt-2 pb-2.5">
+      <ol className="mb-2 space-y-0.5 font-mono text-xs">
+        {proc.type === "SID" && airport && <li className="text-muted">{airport.ident} · despegue</li>}
+        {main.map((x, j) => (
+          <li key={j} className="flex gap-2">
+            <span className="w-14 shrink-0 font-semibold">{x.id}</span>
+            <span className="text-muted">{procNote(x) ?? ""}</span>
+          </li>
+        ))}
+        {proc.type === "STAR" && airport && <li className="text-muted">{airport.ident} · llegada</li>}
+      </ol>
+      {missed.length > 0 && (
+        <p className="mb-2 rounded-md bg-warn/10 px-2 py-1.5 text-xs text-warn">
+          Frustrada (no se carga): {missed.map((x) => [x.id, procNote(x)].filter(Boolean).join(" ")).join(" → ")}
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-1.5">
+        <button onClick={() => load("replace")} className="rounded-lg bg-route px-2 py-2 text-xs font-semibold text-white">
+          {route.length ? "Reemplazar ruta" : "Cargar en el mapa"}
+        </button>
+        <button onClick={() => load("append")} disabled={!route.length}
+          className="rounded-lg bg-surface-3 px-2 py-2 text-xs font-semibold text-text disabled:opacity-40">Añadir a mi ruta</button>
+      </div>
+      {done && <p className="mt-1.5 text-xs text-good" role="status">{done} ✓</p>}
+    </div>
   );
 }
 

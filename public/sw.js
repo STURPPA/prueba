@@ -1,5 +1,5 @@
 // Service worker de Rumbo: la app y los datos de aeródromos funcionan sin conexión.
-const VERSION = "rumbo-v2";
+const VERSION = "rumbo-v3";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const SHELL = ["/", "/explorar", "/vuelo", "/comunidad", "/perfil", "/data/airports.json"];
