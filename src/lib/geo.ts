@@ -1,5 +1,8 @@
 export type LatLon = { lat: number; lon: number };
 
+/** Posición por defecto: aeródromo de Tobalaba (SCTB), Santiago de Chile. */
+export const DEFAULT_POSITION: LatLon = { lat: -33.4566, lon: -70.5476 };
+
 const R_NM = 3440.065; // radio terrestre medio en millas náuticas
 const rad = (d: number) => (d * Math.PI) / 180;
 const deg = (r: number) => (r * 180) / Math.PI;

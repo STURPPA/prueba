@@ -5,8 +5,8 @@ import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEv
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useNav } from "./nav-provider";
 import { loadAirports, type Airport } from "@/lib/airports";
-import { MAP_STYLES, OFFLINE_STYLE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
-import { greatCircle, type LatLon } from "@/lib/geo";
+import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
+import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 
 export type NavMapHandle = {
   zoomIn: () => void;
@@ -42,6 +42,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint });
   const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips });
   const styleId = useRef(settings.mapStyle);
+  const terrain3d = useRef(settings.terrain3d);
 
   useEffect(() => { handlers.current = { onUserPan, onSelectAirport, onSelectPoint }; });
 
@@ -55,15 +56,14 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   useEffect(() => {
     if (!container.current) return;
     const known = lastKnown();
-    const start = data.current.fix ?? known ?? { lat: 40.4168, lon: -3.7038 };
+    const start = data.current.fix ?? known ?? DEFAULT_POSITION;
     const map = new MLMap({
       container: container.current,
       style: MAP_STYLES[styleId.current].style,
       center: [start.lon, start.lat],
-      zoom: data.current.fix || known ? 9 : 5,
+      zoom: 10,
+      maxPitch: 75,
       attributionControl: { compact: true },
-      pitchWithRotate: false,
-      dragRotate: false,
     });
     map.touchZoomRotate.disableRotation();
     mapRef.current = map;
@@ -82,8 +82,12 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       }
     });
 
+    // Empezar con la atribución plegada (botón «i»), para no tapar los controles.
+    map.once("load", () => container.current?.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"));
+
     map.on("style.load", () => {
-      addOverlays(map);
+      addOverlays(map, styleId.current === "satelite");
+      apply3d(map, terrain3d.current, false);
       refreshOverlays(map, data.current, airportsGeo.current);
     });
 
@@ -144,6 +148,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     if (map?.getSource("route")) refreshOverlays(map, data.current, null);
   }, [fix, target, route, recording, settings.showAirstrips]);
 
+  // Relieve 3D e inclinación, tipo Google Earth.
+  useEffect(() => {
+    terrain3d.current = settings.terrain3d;
+    const map = mapRef.current;
+    if (map?.getSource("dem")) apply3d(map, settings.terrain3d, true);
+  }, [settings.terrain3d]);
+
   // Avión y modo seguimiento.
   useEffect(() => {
     const map = mapRef.current, marker = markerRef.current;
@@ -154,12 +165,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     if (follow) {
       map.easeTo({
         center: [fix.lon, fix.lat],
-        bearing: trackUp && fix.trk != null ? fix.trk : 0,
+        bearing: trackUp && fix.trk != null ? fix.trk : map.getBearing(),
+        pitch: settings.terrain3d ? map.getPitch() : 0,
         duration: 800,
         essential: true,
       });
     }
-  }, [fix, follow, trackUp]);
+  }, [fix, follow, trackUp, settings.terrain3d]);
 
   // Al volver a norte arriba sin seguimiento, enderezar el mapa.
   useEffect(() => {
@@ -181,7 +193,35 @@ function lastKnown(): LatLon | null {
   return null;
 }
 
-function addOverlays(map: MLMap) {
+function apply3d(map: MLMap, on: boolean, animate: boolean) {
+  if (on) {
+    map.setTerrain({ source: "dem", exaggeration: 1.4 });
+    map.setSky({ "sky-color": "#6fa8dc", "horizon-color": "#cfe2f3", "fog-color": "#a9c4de", "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.5, "fog-ground-blend": 0.3 });
+    map.dragRotate.enable();
+    map.touchZoomRotate.enableRotation();
+    map.touchPitch.enable();
+    if (animate || map.getPitch() < 10) map.easeTo({ pitch: 62, duration: animate ? 1000 : 0 });
+  } else {
+    map.setTerrain(null);
+    map.dragRotate.disable();
+    map.touchZoomRotate.disableRotation();
+    map.touchPitch.disable();
+    map.easeTo({ pitch: 0, bearing: 0, duration: animate ? 800 : 0 });
+  }
+}
+
+function addOverlays(map: MLMap, satellite: boolean) {
+  map.addSource("dem", DEM_SOURCE);
+  map.addSource("dem-hs", DEM_SOURCE);
+  map.addLayer({
+    id: "hillshade", type: "hillshade", source: "dem-hs",
+    paint: {
+      "hillshade-exaggeration": satellite ? 0.25 : 0.5,
+      "hillshade-shadow-color": "#000000",
+      "hillshade-highlight-color": "#ffffff",
+      "hillshade-accent-color": "#3a4a5c",
+    },
+  });
   map.addSource("airports", { type: "geojson", data: empty });
   map.addSource("route", { type: "geojson", data: empty });
   map.addSource("route-pts", { type: "geojson", data: empty });

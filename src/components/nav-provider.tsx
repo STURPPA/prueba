@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { bearingDeg, destination, distanceNm, norm360, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
+import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo";
@@ -34,6 +34,7 @@ export type Settings = {
   demo: boolean;
   mapStyle: MapStyleId;
   showAirstrips: boolean;
+  terrain3d: boolean;
 };
 
 type NavState = {
@@ -68,7 +69,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "oscuro", showAirstrips: true };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -171,7 +172,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated || !settings.demo) return;
     setStatus("demo"); // eslint-disable-line react-hooks/set-state-in-effect
-    const start = lastFix.current ?? { lat: 40.4168, lon: -3.7038 };
+    const start = lastFix.current ?? DEFAULT_POSITION;
     let pos: LatLon = { lat: start.lat, lon: start.lon };
     let trk = lastFix.current?.trk ?? 90;
     let alt = 3500;

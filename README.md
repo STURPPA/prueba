@@ -4,14 +4,15 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 
 ## Qué hace (MVP)
 
-- **Mapa** MapLibre con fondo oscuro, calles, topográfico o satélite; norte arriba o track arriba; centrar en el avión y zoom.
+- **Mapa** MapLibre con satélite (por defecto, con nombres de lugares), oscuro, calles o topográfico; norte arriba o track arriba; centrar en el avión y zoom.
+- **Vista 3D tipo Google Earth**: relieve real (Terrain Tiles de AWS) con inclinación y sombreado; se activa o desactiva con el botón 3D.
 - **Instrumentos**: GS, altitud GPS, TRK, BRG y distancia/ETE al destino, y estado del GPS.
 - **Direct-To** a cualquier aeródromo (buscador por OACI, nombre o ciudad) o a un punto tocado en el mapa.
 - **Cercanos**: los 20 aeródromos más próximos con distancia y rumbo, y D→ con un toque.
 - **Ruta**: añade aeródromos o puntos del mapa, reordena, navega la ruta con secuenciado automático a 1 nm.
 - **Grabación de vuelo**: traza GPS guardada en el dispositivo, bitácora y exportación GPX.
 - **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
-- **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra.
+- **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra. Sin posición previa, la app parte en Tobalaba (SCTB), Santiago.
 - Funciona sin conexión para la app y los datos de aeródromos (service worker). Si el mapa base no carga, se siguen viendo aeródromos, ruta y avión.
 
 Los rumbos son verdaderos (°T). Es una ayuda de conciencia situacional, no un instrumento certificado.

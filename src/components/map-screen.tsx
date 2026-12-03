@@ -58,6 +58,10 @@ export function MapScreen({ visible }: { visible: boolean }) {
             <MapButton label={trackUp ? "Track arriba" : "Norte arriba"} onClick={() => setTrackUp((v) => !v)}>
               {trackUp ? <span className="text-[11px] font-bold">TRK</span> : <IconNorth width={20} height={20} className="text-bad" />}
             </MapButton>
+            <MapButton label={settings.terrain3d ? "Vista 2D" : "Vista 3D"} active={settings.terrain3d}
+              onClick={() => updateSettings({ terrain3d: !settings.terrain3d })}>
+              <span className="text-[12px] font-bold">3D</span>
+            </MapButton>
             <MapButton label="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={20} height={20} /></MapButton>
             <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={20} height={20} /></MapButton>
             <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={20} height={20} /></MapButton>

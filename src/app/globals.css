@@ -36,3 +36,6 @@ body {
 }
 .maplibregl-ctrl-attrib a { color: var(--color-muted) !important; }
 .maplibregl-ctrl-attrib-button { filter: invert(1); }
+
+/* La atribución del mapa va sobre la barra de acciones, no debajo de ella. */
+.maplibregl-ctrl-bottom-right { bottom: 112px; }
