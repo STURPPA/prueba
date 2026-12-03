@@ -18,6 +18,8 @@ export type OverlayProps = {
   fill: string;
   fillOpacity: number;
   color: string;
+  /** Índice del elemento dentro de la capa. */
+  fid: number;
 };
 
 type Style = { stroke?: string; strokeOpacity?: number; width?: number; fill?: string; fillOpacity?: number; noFill?: boolean; icon?: string };
@@ -144,7 +146,7 @@ export function parseKml(text: string, fallbackName: string): Omit<Overlay, "id"
       const c = coordsFromText(desc) ?? coordsFromText(childText(pm, "address"));
       if (c) geoms = [{ type: "Point", coordinates: c }];
     }
-    const props: OverlayProps = {
+    const base = {
       name, desc, folder,
       stroke: st.stroke ?? DEFAULT_COLOR,
       strokeWidth: Math.min(6, Math.max(1, st.width ?? 2)),
@@ -154,7 +156,7 @@ export function parseKml(text: string, fallbackName: string): Omit<Overlay, "id"
     };
     for (const geometry of geoms) {
       folders.add(folder);
-      features.push({ type: "Feature", geometry, properties: props });
+      features.push({ type: "Feature", geometry, properties: { ...base, fid: features.length } });
     }
   }
   const docName = all(doc, "Document")[0] ? childText(all(doc, "Document")[0], "name") : "";

@@ -7,6 +7,7 @@ import { bearingDeg, distanceNm, fmt3 } from "@/lib/geo";
 import { routeShareUrl } from "@/lib/route-share";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
+import { useRouteZones } from "./overlays-provider";
 import { Button } from "./sheet";
 import { IconClose, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
 
@@ -103,11 +104,49 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
             <Button variant="ghost" onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>
             <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
           </div>
+          <RouteZonesList />
           <p className="text-xs text-muted">Rumbos verdaderos (°T), sin viento. Al navegar, al llegar a 1 nm de un punto pasa al siguiente.</p>
         </>
       )}
       {sharing && <ShareRoute onClose={() => setSharing(false)} />}
     </div>
+  );
+}
+
+/** Zonas de las capas KML que cruza la ruta o el Direct-To. */
+function RouteZonesList() {
+  const all = useRouteZones();
+  const { settings, updateSettings } = useNav();
+  // Una zona dibujada en varias partes (MultiGeometry) se lista una sola vez.
+  const zones = all.filter((z, i) => all.findIndex((y) => y.overlayId === z.overlayId && y.props.name === z.props.name && y.props.folder === z.props.folder) === i);
+  return (
+    <section className="rounded-xl bg-surface-2 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Zonas en la ruta ({zones.length})</h3>
+        <button onClick={() => updateSettings({ zoneMode: settings.zoneMode === "todas" ? "ruta" : "todas" })}
+          className="rounded-lg bg-surface-3 px-2 py-1 text-xs font-semibold text-accent">
+          {settings.zoneMode === "todas" ? "Mostrar solo estas" : "Mostrar todas"}
+        </button>
+      </div>
+      {zones.length === 0 ? (
+        <p className="text-sm text-muted">La ruta no cruza ninguna zona de las capas activas.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {zones.map((z) => (
+            <li key={`${z.overlayId}:${z.fid}`} className="flex items-start gap-2 text-sm">
+              <span className="mt-1.5 inline-block size-2.5 shrink-0 rounded-sm" style={{ background: z.props.fill || z.props.stroke }} />
+              <span className="min-w-0">
+                <span className="font-semibold">{z.props.name || "Sin nombre"}</span>
+                <span className="text-muted"> · {z.props.folder}</span>
+                {z.props.desc && z.props.desc !== z.props.name && (
+                  <span className="block truncate text-xs text-muted">{z.props.desc.split("\n").join(" · ")}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

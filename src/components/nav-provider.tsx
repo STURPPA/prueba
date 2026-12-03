@@ -39,6 +39,8 @@ export type Settings = {
   plannedTas: number;
   /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
   hiddenLayers: string[];
+  /** "ruta": solo las zonas que cruza la ruta o el Direct-To; "todas": todas las zonas. */
+  zoneMode: "ruta" | "todas";
 };
 
 type NavState = {
@@ -74,7 +76,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, hiddenLayers: [] };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, hiddenLayers: [], zoneMode: "ruta" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

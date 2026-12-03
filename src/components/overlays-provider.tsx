@@ -1,6 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { useNav } from "./nav-provider";
+import { zonesOnPath, type RouteZone } from "@/lib/route-zones";
 import { parseKmlFile, type Overlay } from "@/lib/kml";
 import { deleteOverlay, listOverlays, saveOverlay } from "@/lib/overlay-store";
 
@@ -35,7 +37,9 @@ export function OverlaysProvider({ children }: { children: React.ReactNode }) {
         return { ...parsed, id: b.id, builtin: true } satisfies Overlay;
       }),
     ).then((l) => alive && setBuiltin(l)).catch((e) => console.error("Capas incluidas:", e));
-    listOverlays().then((l) => alive && setUser(l)).catch(() => {});
+    listOverlays()
+      .then((l) => alive && setUser(l.map((o) => ({ ...o, data: { ...o.data, features: o.data.features.map((f, i) => ({ ...f, properties: { ...f.properties, fid: i } })) } }))))
+      .catch(() => {});
     return () => { alive = false; };
   }, []);
 
@@ -54,4 +58,27 @@ export function OverlaysProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return <Ctx.Provider value={{ overlays: [...builtin, ...user], importFile, remove }}>{children}</Ctx.Provider>;
+}
+
+/** Zonas que cruza la ruta planificada o el tramo Direct-To activo (sin repetir). */
+export function useRouteZones(): RouteZone[] {
+  const { overlays } = useOverlays();
+  const { route, fix, target, settings } = useNav();
+  const hidden = settings.hiddenLayers;
+  // Recalcular el tramo Direct-To solo cuando el avión se mueve ~0,5 NM, no en cada fix.
+  const fixKey = fix ? `${fix.lat.toFixed(2)},${fix.lon.toFixed(2)}` : "";
+  return useMemo(() => {
+    const seen = new Set<string>();
+    const out: RouteZone[] = [];
+    const add = (zs: RouteZone[]) => zs.forEach((z) => {
+      const k = `${z.overlayId}:${z.fid}`;
+      if (!seen.has(k)) { seen.add(k); out.push(z); }
+    });
+    add(zonesOnPath(overlays, route, hidden));
+    if (fixKey && target) {
+      const [lat, lon] = fixKey.split(",").map(Number);
+      add(zonesOnPath(overlays, [{ lat, lon }, target], hidden));
+    }
+    return out;
+  }, [overlays, route, hidden, fixKey, target]);
 }

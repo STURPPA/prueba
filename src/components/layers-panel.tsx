@@ -46,6 +46,17 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
       <Check label="Aeródromos pequeños e hidrobases (OurAirports)" checked={settings.showAirstrips} onChange={(v) => updateSettings({ showAirstrips: v })} />
 
       <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Capas de Google Earth (KML/KMZ)</h3>
+      <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-sm font-semibold">
+        {([["ruta", "Zonas de mi ruta"], ["todas", "Todas las zonas"]] as const).map(([v, label]) => (
+          <button key={v} onClick={() => updateSettings({ zoneMode: v })}
+            className={`rounded-lg px-2 py-2 ${settings.zoneMode === v ? "bg-accent text-bg" : "text-muted"}`}>{label}</button>
+        ))}
+      </div>
+      <p className="mb-3 text-xs text-muted">
+        {settings.zoneMode === "ruta"
+          ? "Las zonas aparecen solas cuando tu ruta o tu Direct-To pasa por ellas (o a menos de 1 nm). Los puntos se ven siempre."
+          : "Se muestran todas las zonas de las carpetas activas."}
+      </p>
       <div className="space-y-3">
         {overlays.map((o) => (
           <div key={o.id} className="overflow-hidden rounded-xl bg-surface-2">

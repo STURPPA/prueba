@@ -4,8 +4,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useNav } from "./nav-provider";
-import { useOverlays } from "./overlays-provider";
+import { useOverlays, useRouteZones } from "./overlays-provider";
 import type { Overlay, OverlayProps } from "@/lib/kml";
+import type { RouteZone } from "@/lib/route-zones";
 import type { ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { loadAirports, type Airport } from "@/lib/airports";
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
@@ -46,7 +47,9 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const airportsGeo = useRef<GeoJSON.FeatureCollection>(empty);
   const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint, onSelectFeature });
   const { overlays } = useOverlays();
-  const overlayState = useRef({ overlays, hidden: settings.hiddenLayers });
+  const routeZones = useRouteZones();
+  const zoneFilter = settings.zoneMode === "todas" ? null : routeZones;
+  const overlayState = useRef({ overlays, hidden: settings.hiddenLayers, zones: zoneFilter });
   const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips });
   const styleId = useRef(settings.mapStyle);
   const terrain3d = useRef(settings.terrain3d);
@@ -102,7 +105,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       addOverlays(map, styleId.current === "satelite");
       apply3d(map, terrain3d.current, false);
       refreshOverlays(map, data.current, airportsGeo.current);
-      syncKmlLayers(map, overlayState.current.overlays, overlayState.current.hidden);
+      syncKmlLayers(map, overlayState.current.overlays, overlayState.current.hidden, overlayState.current.zones);
     });
 
     map.on("dragstart", (e: { originalEvent?: Event }) => {
@@ -175,10 +178,10 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
 
   // Capas KML importadas.
   useEffect(() => {
-    overlayState.current = { overlays, hidden: settings.hiddenLayers };
+    overlayState.current = { overlays, hidden: settings.hiddenLayers, zones: zoneFilter };
     const map = mapRef.current;
-    if (map?.getSource("route")) syncKmlLayers(map, overlays, settings.hiddenLayers);
-  }, [overlays, settings.hiddenLayers]);
+    if (map?.getSource("route")) syncKmlLayers(map, overlays, settings.hiddenLayers, zoneFilter);
+  }, [overlays, settings.hiddenLayers, zoneFilter]);
 
   // Relieve 3D e inclinación, tipo Google Earth.
   useEffect(() => {
@@ -316,7 +319,7 @@ function addOverlays(map: MLMap, satellite: boolean) {
 }
 
 /** Vuelve a crear las capas KML (fuente por capa, filtro por carpetas visibles). */
-function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[]) {
+function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[], zones: RouteZone[] | null) {
   const style = map.getStyle();
   for (const l of style.layers) if (l.id.startsWith("kml-")) map.removeLayer(l.id);
   for (const id of Object.keys(style.sources)) if (id.startsWith("kml-")) map.removeSource(id);
@@ -330,12 +333,15 @@ function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[]) {
     map.addSource(src, { type: "geojson", data: o.data });
     const inFolders: ExpressionSpecification = ["in", ["get", "folder"], ["literal", shown]];
     const isType = (t: "Point" | "LineString" | "Polygon"): ExpressionSpecification => ["==", ["geometry-type"], t];
+    // Modo «solo mi ruta»: zonas y líneas filtradas a las que cruza la ruta; los puntos siempre se ven.
+    const zoneIds = zones ? zones.filter((z) => z.overlayId === o.id).map((z) => z.fid) : null;
+    const zoneOk: ExpressionSpecification = zoneIds ? ["in", ["get", "fid"], ["literal", zoneIds]] : ["literal", true];
     map.addLayer({
-      id: `${src}-fill`, type: "fill", source: src, filter: ["all", isType("Polygon"), inFolders],
+      id: `${src}-fill`, type: "fill", source: src, filter: ["all", isType("Polygon"), inFolders, zoneOk],
       paint: { "fill-color": ["get", "fill"], "fill-opacity": ["get", "fillOpacity"] },
     }, before);
     map.addLayer({
-      id: `${src}-line`, type: "line", source: src, filter: ["all", ["any", isType("Polygon"), isType("LineString")], inFolders],
+      id: `${src}-line`, type: "line", source: src, filter: ["all", ["any", isType("Polygon"), isType("LineString")], inFolders, zoneOk],
       paint: { "line-color": ["get", "stroke"], "line-width": ["get", "strokeWidth"], "line-opacity": 0.9 },
     }, before);
     map.addLayer({
@@ -348,7 +354,7 @@ function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[]) {
       },
     }, before);
     map.addLayer({
-      id: `${src}-label`, type: "symbol", source: src, minzoom: 8, filter: inFolders,
+      id: `${src}-label`, type: "symbol", source: src, minzoom: 8, filter: ["all", inFolders, ["any", isType("Point"), zoneOk]],
       layout: {
         "text-field": ["get", "name"],
         "text-font": LABEL_FONT,
