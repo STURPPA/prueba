@@ -37,9 +37,9 @@ export function SearchBox({ value, onChange, autoFocus }: { value: string; onCha
 }
 
 export function DirectToPanel({ onClose, onPick }: { onClose: () => void; onPick: (a: Airport) => void }) {
-  const { airports } = useAirports();
   const { fix, target, directTo } = useNav();
   const [q, setQ] = useState("");
+  const { airports } = useAirports(q.trim().length >= 2);
   const results = useMemo(() => (airports ? searchAirports(airports, q) : []), [airports, q]);
   return (
     <Sheet title="Direct-To" onClose={onClose} tall>

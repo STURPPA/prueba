@@ -32,27 +32,40 @@ const CELL = 1; // celdas de 1° para búsquedas cercanas
 
 const key = (lat: number, lon: number) => `${Math.floor(lat / CELL)}:${Math.floor(lon / CELL)}`;
 
+const parse = (rows: Raw[]) =>
+  rows.map(
+    ([ident, name, type, lat, lon, elevFt, country, city, rw, fq]): Airport => ({
+      ident, name, type, lat, lon, elevFt, country, city,
+      runways: rw.map(([n, l, s, h]) => ({ name: n, lengthFt: l, surface: s, hdg: h })),
+      freqs: fq.map(([t, m]) => ({ type: t, mhz: m })),
+    }),
+  );
+
+function addToGrid(list: Airport[]) {
+  grid ??= new Map();
+  for (const a of list) {
+    const k = key(a.lat, a.lon);
+    const cell = grid.get(k);
+    if (cell) cell.push(a);
+    else grid.set(k, [a]);
+  }
+}
+
+const getRows = (url: string) =>
+  fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`No se pudieron cargar los aeródromos (${r.status})`);
+    return r.json() as Promise<Raw[]>;
+  });
+
+/**
+ * Aeródromos principales: medianos y grandes de todo el mundo y todos los de Sudamérica.
+ * Es lo que usa el mapa; se descarga al abrir la app.
+ */
 export function loadAirports(): Promise<Airport[]> {
-  cache ??= fetch("/data/airports.json")
-    .then((r) => {
-      if (!r.ok) throw new Error(`No se pudieron cargar los aeródromos (${r.status})`);
-      return r.json() as Promise<Raw[]>;
-    })
+  cache ??= getRows("/data/airports.json")
     .then((rows) => {
-      const list = rows.map(
-        ([ident, name, type, lat, lon, elevFt, country, city, rw, fq]): Airport => ({
-          ident, name, type, lat, lon, elevFt, country, city,
-          runways: rw.map(([n, l, s, h]) => ({ name: n, lengthFt: l, surface: s, hdg: h })),
-          freqs: fq.map(([t, m]) => ({ type: t, mhz: m })),
-        }),
-      );
-      grid = new Map();
-      for (const a of list) {
-        const k = key(a.lat, a.lon);
-        const cell = grid.get(k);
-        if (cell) cell.push(a);
-        else grid.set(k, [a]);
-      }
+      const list = parse(rows);
+      addToGrid(list);
       return list;
     })
     .catch((e) => {
@@ -60,6 +73,23 @@ export function loadAirports(): Promise<Airport[]> {
       throw e;
     });
   return cache;
+}
+
+let allCache: Promise<Airport[]> | null = null;
+
+/** Todos los aeródromos (suma las pistas pequeñas de otros continentes). Solo se pide al buscar. */
+export function loadAllAirports(): Promise<Airport[]> {
+  allCache ??= Promise.all([loadAirports(), getRows("/data/airports-world.json")])
+    .then(([main, rows]) => {
+      const extra = parse(rows);
+      addToGrid(extra);
+      return main.concat(extra);
+    })
+    .catch((e) => {
+      allCache = null;
+      throw e;
+    });
+  return allCache;
 }
 
 export const toWaypoint = (a: Airport) => ({ lat: a.lat, lon: a.lon, name: a.name, ident: a.ident });
@@ -93,14 +123,23 @@ export function nearest(pos: LatLon, count = 15, opts: { includeWater?: boolean 
 
 const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
+// Textos de búsqueda normalizados, calculados una sola vez por aeródromo (no en cada tecla).
+const searchKeys = new WeakMap<Airport, { id: string; n: string; c: string }>();
+const keys = (a: Airport) => {
+  let k = searchKeys.get(a);
+  if (!k) searchKeys.set(a, (k = { id: a.ident.toLowerCase(), n: strip(a.name), c: strip(a.city) }));
+  return k;
+};
+
 export function searchAirports(list: Airport[], query: string, limit = 30): Airport[] {
   const q = strip(query.trim());
   if (q.length < 2) return [];
   const rank = (a: Airport) => {
-    const id = a.ident.toLowerCase();
+    const k = keys(a);
+    const id = k.id;
     if (id === q) return 0;
     if (id.startsWith(q)) return 1;
-    const n = strip(a.name), c = strip(a.city);
+    const n = k.n, c = k.c;
     if (n.startsWith(q) || c.startsWith(q)) return 2;
     if (n.includes(q) || c.includes(q)) return 3;
     return -1;

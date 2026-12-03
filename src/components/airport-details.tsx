@@ -6,6 +6,7 @@ import { bearingDeg, distanceNm, fmt3, formatCoord } from "@/lib/geo";
 import { useNav } from "./nav-provider";
 import { AipCharts } from "./aip-charts";
 import { AeroInfo } from "./aero-info";
+import { useOverlays } from "./overlays-provider";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -21,6 +22,8 @@ export function AirportTitle({ a }: { a: Airport }) {
 
 export function AirportInfo({ a }: { a: Airport }) {
   const { fix } = useNav();
+  const { airportExtras } = useOverlays();
+  const extras = airportExtras[a.ident] ?? [];
   return (
     <div className="space-y-4 text-sm">
       <div className="grid grid-cols-3 gap-2">
@@ -58,6 +61,15 @@ export function AirportInfo({ a }: { a: Airport }) {
           </ul>
         </section>
       )}
+      {extras.map((x) => (
+        <details key={`${x.overlayId}:${x.props.fid}`} className="rounded-xl bg-surface-2 p-3">
+          <summary className="cursor-pointer text-xs font-semibold tracking-wider text-muted uppercase">
+            Ficha de «{x.overlayName}»
+          </summary>
+          <p className="mt-1 text-sm font-semibold">{x.props.name}</p>
+          <p className="mt-1 text-xs whitespace-pre-line text-muted">{x.props.desc.replace(/\n\s+/g, " ")}</p>
+        </details>
+      ))}
       {/^[A-Z]{4}$/.test(a.ident) && <AeroInfo icao={a.ident} />}
       <AipCharts icao={a.ident} />
       <p className="text-xs text-muted">Datos de OurAirports. Verifica siempre con la publicación oficial (AIP) antes de volar.</p>

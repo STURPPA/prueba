@@ -69,6 +69,13 @@ for (const a of read("airports.csv")) {
   ]);
 }
 
+// Archivo principal (se carga al abrir la app): aeródromos medianos y grandes de todo el mundo y
+// todos los de Sudamérica y la Antártica. El resto (pistas pequeñas e hidrobases de otros
+// continentes) va en un segundo archivo que solo se descarga al buscar.
+const REGION = new Set(["AR", "BO", "BR", "CL", "CO", "EC", "FK", "GF", "GY", "PE", "PY", "SR", "UY", "VE", "AQ", "GS"]);
+const main = out.filter((a) => a[2] === "L" || a[2] === "M" || REGION.has(a[6]));
+const world = out.filter((a) => !(a[2] === "L" || a[2] === "M" || REGION.has(a[6])));
 mkdirSync("public/data", { recursive: true });
-writeFileSync("public/data/airports.json", JSON.stringify(out));
-console.log(`${out.length} aeródromos escritos en public/data/airports.json`);
+writeFileSync("public/data/airports.json", JSON.stringify(main));
+writeFileSync("public/data/airports-world.json", JSON.stringify(world));
+console.log(`${main.length} aeródromos en airports.json y ${world.length} en airports-world.json`);

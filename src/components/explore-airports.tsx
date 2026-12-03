@@ -11,10 +11,10 @@ import { AirportInfo, AirportTitle } from "./airport-details";
 import { Button } from "./sheet";
 
 export function ExploreAirports() {
-  const { airports, error } = useAirports();
   const { fix, directTo, addToRoute } = useNav();
   const router = useRouter();
   const [q, setQ] = useState("");
+  const { airports, error } = useAirports(q.trim().length >= 2);
   const [open, setOpen] = useState<Airport | null>(null);
 
   const results = useMemo(() => {

@@ -47,7 +47,7 @@ La geolocalización exige HTTPS fuera de `localhost`. Para probar en el teléfon
 npm run data:airports -- <carpeta>
 ```
 
-Capa «Aeródromos @finalcorto»: mapa de Google My Maps de @finalcorto (`public/data/capas/finalcorto.kmz`).
+Capa «Aeródromos @finalcorto»: mapa de Google My Maps de @finalcorto (`scripts/capas/finalcorto.kmz`). Se convierte a GeoJSON con `node --experimental-strip-types scripts/build-capas.mjs` (genera `public/data/capas/finalcorto.json`), para no procesar el KML en el teléfono. Los aeródromos de la capa que ya están en la base no se dibujan dos veces: sus datos aparecen en la ficha del aeródromo.
 
 Mapas: OpenFreeMap / OpenStreetMap, OpenTopoMap y Esri World Imagery, con sus atribuciones.
 
@@ -68,3 +68,8 @@ Los procedimientos (`public/data/aip-procs.json`) y los puntos (`public/data/aip
 ## Próximos pasos
 
 Espacios aéreos y cartas (OpenAIP), declinación magnética, METAR/TAF, mapas sin conexión, cuentas de usuario y comunidad.
+
+## Rendimiento
+
+- `public/data/airports.json` trae solo los aeródromos medianos y grandes del mundo y todos los de Sudamérica (14 mil, 535 KB comprimido). Las pistas pequeñas de otros continentes están en `airports-world.json` y se descargan recién al buscar.
+- Medido con CPU de teléfono simulada (4× más lenta): antes el mapa aparecía a los ~3,6 s y la página quedaba trabada ~6,6 s; ahora el mapa aparece a los ~2,1 s y queda trabada ~3,5 s. Al abrir se descargan 0,67 MB de datos en vez de 1,9 MB.

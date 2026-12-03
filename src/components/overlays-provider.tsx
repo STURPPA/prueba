@@ -3,14 +3,22 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useNav } from "./nav-provider";
 import { zonesOnPath, type RouteZone } from "@/lib/route-zones";
-import { parseKmlFile, type Overlay } from "@/lib/kml";
+import { parseKmlFile, type Overlay, type OverlayProps } from "@/lib/kml";
+import { loadAirports } from "@/lib/airports";
+import { distanceNm } from "@/lib/geo";
 import { deleteOverlay, listOverlays, saveOverlay } from "@/lib/overlay-store";
 
-/** Capas incluidas con la app. */
-const BUILTIN = [{ id: "finalcorto", url: "/data/capas/finalcorto.kmz", file: "finalcorto.kmz" }];
+/** Capas incluidas con la app, ya convertidas a GeoJSON (scripts/build-capas.mjs). */
+const BUILTIN = [{ id: "finalcorto", url: "/data/capas/finalcorto.json" }];
+
+/** Datos de una capa sobre un aeródromo que ya está en la base (se muestran en su ficha). */
+export type AirportExtra = { overlayId: string; overlayName: string; props: OverlayProps };
 
 type OverlaysState = {
   overlays: Overlay[];
+  /** Puntos de capas que son un aeródromo de la base: no se dibujan aparte (evita duplicados). */
+  mergedFids: Record<string, number[]>;
+  airportExtras: Record<string, AirportExtra[]>;
   importFile: (file: File) => Promise<Overlay>;
   remove: (id: string) => void;
 };
@@ -33,7 +41,7 @@ export function OverlaysProvider({ children }: { children: React.ReactNode }) {
       BUILTIN.map(async (b) => {
         const res = await fetch(b.url);
         if (!res.ok) throw new Error(`${b.url}: ${res.status}`);
-        const parsed = parseKmlFile(new Uint8Array(await res.arrayBuffer()), b.file);
+        const parsed = (await res.json()) as Omit<Overlay, "id">;
         return { ...parsed, id: b.id, builtin: true } satisfies Overlay;
       }),
     ).then((l) => alive && setBuiltin(l)).catch((e) => console.error("Capas incluidas:", e));
@@ -57,7 +65,38 @@ export function OverlaysProvider({ children }: { children: React.ReactNode }) {
     setUser((u) => u.filter((o) => o.id !== id));
   }, []);
 
-  return <Ctx.Provider value={{ overlays: [...builtin, ...user], importFile, remove }}>{children}</Ctx.Provider>;
+  const overlays = useMemo(() => [...builtin, ...user], [builtin, user]);
+
+  // Unir los aeródromos de las capas con los de la base: mismo OACI en el nombre
+  // («SCTB - AD Tobalaba») o un punto a menos de ~0,8 NM de un aeródromo.
+  const [merge, setMerge] = useState<{ mergedFids: Record<string, number[]>; airportExtras: Record<string, AirportExtra[]> }>({ mergedFids: {}, airportExtras: {} });
+  useEffect(() => {
+    let alive = true;
+    if (!overlays.length) return;
+    loadAirports().then((list) => {
+      if (!alive) return;
+      const byId = new Map(list.map((a) => [a.ident, a]));
+      const mergedFids: Record<string, number[]> = {};
+      const airportExtras: Record<string, AirportExtra[]> = {};
+      for (const o of overlays) {
+        for (const f of o.data.features as GeoJSON.Feature<GeoJSON.Geometry, OverlayProps>[]) {
+          if (f.geometry.type !== "Point" || !f.properties) continue;
+          const m = /^([A-Z]{4})\b/.exec(f.properties.name ?? "");
+          const apt = m ? byId.get(m[1]) : undefined;
+          if (!apt) continue;
+          const [lon, lat] = f.geometry.coordinates as [number, number];
+          if (distanceNm({ lat, lon }, apt) > 3) continue; // mismo OACI pero lejos: no es el mismo
+          (mergedFids[o.id] ??= []).push(f.properties.fid);
+          (airportExtras[apt.ident] ??= []).push({ overlayId: o.id, overlayName: o.name, props: f.properties });
+        }
+      }
+      setMerge({ mergedFids, airportExtras });
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [overlays]);
+
+  const value = useMemo(() => ({ overlays, importFile, remove, ...merge }), [overlays, importFile, remove, merge]);
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 /** Zonas que cruza la ruta planificada o el tramo Direct-To activo (sin repetir). */

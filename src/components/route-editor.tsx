@@ -20,12 +20,14 @@ const fmtTime = (hours: number) => {
 /** Editor de ruta: buscar y añadir puntos, tabla de tramos y compartir al celular. */
 export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
   const { route, target, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo } = useNav();
-  const { airports } = useAirports();
   const [q, setQ] = useState("");
+  const { airports } = useAirports(q.trim().length >= 2);
   const [sharing, setSharing] = useState(false);
   const results = useMemo(() => (airports ? searchAirports(airports, q, 8) : []), [airports, q]);
   const [aipPts, setAipPts] = useState<AipPoint[]>([]);
-  useEffect(() => { loadAipPoints().then(setAipPts).catch(() => {}); }, []);
+  const searching = q.trim().length >= 2;
+  // Los puntos del AIP se descargan recién cuando se empieza a escribir.
+  useEffect(() => { if (searching) loadAipPoints().then(setAipPts).catch(() => {}); }, [searching]);
   const fixes = useMemo(() => searchAipPoints(aipPts, q, 6), [aipPts, q]);
   const tas = settings.plannedTas || 100;
 
