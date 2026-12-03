@@ -22,7 +22,7 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 - **SID, STAR y aproximaciones cargables**: 545 procedimientos RNAV de 28 aeródromos, sacados de las tablas de codificación del AIP. Al elegir uno se cargan sus puntos en la ruta con función (IAF, IF, FAF, MAPt) y restricciones de altitud y velocidad; la aproximación frustrada se muestra aparte. Se puede reemplazar la ruta o añadir el procedimiento (p. ej. STAR + IAC). Los 1.113 puntos significativos del AIP se pueden buscar al armar la ruta y mostrar como capa.
 - **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
 - **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra. Sin posición previa, la app parte en Tobalaba (SCTB), Santiago.
-- Funciona sin conexión para la app y los datos de aeródromos (service worker). Si el mapa base no carga, se siguen viendo aeródromos, ruta y avión.
+- **Modo sin conexión completo** (botón ⤓ del mapa o Perfil → «Usar sin conexión»). Antes de volar se descarga al teléfono: la app y los datos (aeródromos, zonas, SID/STAR/IAC, puntos y cartas georreferenciadas), las cartas AIP de la ruta o de todos los aeródromos, y el mapa de fondo del corredor de la ruta (±5 a ±40 NM) o de la zona visible, en cualquier estilo, con el relieve para la vista 3D. Muestra el peso estimado antes de bajar, el progreso, lo descargado con su peso y fecha, y permite borrarlo. «Preparar el vuelo» baja todo lo de la ruta con un toque. El service worker (`public/sw.js`) sirve teselas, estilos, fuentes y cartas desde lo descargado cuando no hay señal. Tope de 15.000 teselas por descarga.
 
 Los rumbos son verdaderos (°T). Es una ayuda de conciencia situacional, no un instrumento certificado.
 
@@ -60,6 +60,13 @@ Las imágenes de `public/aip/` y el índice `public/data/aip-index.json` se gene
 
 Los procedimientos (`public/data/aip-procs.json`) y los puntos (`public/data/aip-points.json`) salen del texto de los PDF: las listas «LISTA DE COORDENADAS» y las tablas de codificación de cada SID, STAR e IAC. Los procedimientos convencionales (VOR, ILS) no tienen tabla: de esas cartas se listan los fijos con nombre (`public/data/aip-chart-fixes.json`) para añadirlos a mano. Los tramos en arco (RF) se dibujan como rectas.
 
+## Sin conexión
+
+- `src/lib/offline.ts` descarga con la Cache API en cachés `rumbo-offline-*` (una por mapa, más `app`, `charts` y `base` para estilos y fuentes). Los metadatos van en `localStorage` (`rumbo.offline`).
+- `public/data/offline-manifest.json` lista los archivos propios con su peso. Regenerarlo con `npm run data:offline` después de cambiar datos o cartas.
+- Las teselas se guardan con una clave estable (sin subdominio a/b/c ni versión de OpenFreeMap), así siguen sirviendo aunque cambie la versión del planeta.
+- Respetar las políticas de uso de los servidores de teselas: la descarga es por zona y con tope, no masiva.
+
 ## Estructura
 
 - `src/app/(tabs)/` pestañas Mapa, Explorar, Vuelos, Comunidad y Perfil.
@@ -70,7 +77,7 @@ Los procedimientos (`public/data/aip-procs.json`) y los puntos (`public/data/aip
 
 ## Próximos pasos
 
-Espacios aéreos y cartas (OpenAIP), declinación magnética, METAR/TAF, mapas sin conexión, cuentas de usuario y comunidad.
+Espacios aéreos y cartas (OpenAIP), declinación magnética, cuentas de usuario y comunidad.
 
 ## Rendimiento
 

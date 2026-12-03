@@ -19,9 +19,10 @@ import type { Waypoint } from "./nav-provider";
 import { DEFAULT_POSITION, formatCoord, type LatLon } from "@/lib/geo";
 import { loadAirports, type Airport } from "@/lib/airports";
 import {
-  IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop, IconWind,
+  IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop, IconWind, IconDownload,
 } from "./icons";
 
+import { OfflinePanel, useOnline } from "./offline-panel";
 const WindyPanel = dynamic(() => import("./windy-panel").then((m) => m.WindyPanel), { ssr: false });
 const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: false });
 
@@ -32,11 +33,13 @@ type Panel =
   | { kind: "feature"; props: OverlayProps; point: LatLon | null }
   | { kind: "direct" | "nearest" | "route" | "layers" }
   | { kind: "windy"; center: LatLon }
+  | { kind: "offline" }
   | null;
 
 export function MapScreen({ visible }: { visible: boolean }) {
   const nav = useNav();
   const { fix, recording, recordingStart, settings, updateSettings, directTo, addToRoute, startRecording, stopRecording } = nav;
+  const online = useOnline();
   const mapRef = useRef<NavMapHandle>(null);
   const [follow, setFollow] = useState(true);
   const [trackUp, setTrackUp] = useState(false);
@@ -123,6 +126,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
             </MapButton>
             <MapButton label="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={20} height={20} /></MapButton>
             <MapButton label="Windy" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={20} height={20} /></MapButton>
+            <MapButton label={online ? "Usar sin conexión" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={20} height={20} /></MapButton>
             <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={20} height={20} /></MapButton>
             <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={20} height={20} /></MapButton>
             <MapButton label="Centrar en el avión" active={follow} disabled={!fix}
@@ -217,6 +221,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} />}
       {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}
+      {panel?.kind === "offline" && <OfflinePanel onClose={() => setPanel(null)} getBounds={() => mapRef.current?.getBounds() ?? null} />}
       {panel?.kind === "windy" && <WindyPanel center={panel.center} onClose={() => setPanel(null)} />}
 
       {!fix && visible && (nav.status === "denied" || nav.status === "error") && !panel && !gpsHintClosed && (
@@ -256,10 +261,10 @@ function FeatureDescription({ text }: { text: string }) {
 
 const shortCoord = (p: LatLon) => `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`;
 
-function MapButton({ children, label, onClick, active, disabled }: { children: React.ReactNode; label: string; onClick: () => void; active?: boolean; disabled?: boolean }) {
+function MapButton({ children, label, onClick, active, disabled, warn }: { children: React.ReactNode; label: string; onClick: () => void; active?: boolean; disabled?: boolean; warn?: boolean }) {
   return (
     <button aria-label={label} title={label} onClick={onClick} disabled={disabled}
-      className={`flex size-11 items-center justify-center rounded-xl border border-line shadow-lg backdrop-blur disabled:opacity-40 ${active ? "bg-accent text-bg" : "bg-surface/90 active:bg-surface-3"}`}>
+      className={`flex size-11 items-center justify-center rounded-xl border border-line shadow-lg backdrop-blur disabled:opacity-40 ${active ? "bg-accent text-bg" : warn ? "bg-warn text-bg" : "bg-surface/90 active:bg-surface-3"}`}>
       {children}
     </button>
   );

@@ -25,3 +25,4 @@ export const IconUp = (p: P) => (<svg {...base(p)}><path d="m6 15 6-6 6 6" /></s
 export const IconDown = (p: P) => (<svg {...base(p)}><path d="m6 9 6 6 6-6" /></svg>);
 export const IconNorth = (p: P) => (<svg {...base(p)}><path d="M12 3 7 20l5-4 5 4-5-17Z" /></svg>);
 export const IconWind = (p: P) => (<svg {...base(p)}><path d="M3 8h11a3 3 0 1 0-3-3" /><path d="M3 12h16a3 3 0 1 1-3 3" /><path d="M3 16h7" /></svg>);
+export const IconDownload = (p: P) => (<svg {...base(p)}><path d="M12 4v11" /><path d="m7 10 5 5 5-5" /><path d="M5 20h14" /></svg>);
