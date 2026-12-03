@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import type { NavMapHandle } from "./nav-map";
 import { InstrumentBar } from "./instrument-bar";
+import { ChartOverlayChip } from "./chart-overlay-controls";
 import { useNav } from "./nav-provider";
 import { Button, Sheet } from "./sheet";
 import { AirportInfo, AirportTitle } from "./airport-details";
@@ -110,8 +111,9 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
         {recording && recordingStart && <RecordingBadge start={recordingStart} />}
 
-        <div className="flex flex-1 items-start justify-end p-3">
-          <div className="pointer-events-auto flex flex-col gap-2">
+        <div className="flex flex-1 items-start justify-between gap-2 p-3">
+          <ChartOverlayChip />
+          <div className="pointer-events-auto ml-auto flex flex-col gap-2">
             <MapButton label={trackUp ? "Track arriba" : "Norte arriba"} onClick={() => setTrackUp((v) => !v)}>
               {trackUp ? <span className="text-[11px] font-bold">TRK</span> : <IconNorth width={20} height={20} className="text-bad" />}
             </MapButton>

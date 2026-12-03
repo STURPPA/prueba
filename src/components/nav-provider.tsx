@@ -47,6 +47,12 @@ export type Settings = {
   plannedAltFt: number;
   /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
   hiddenLayers: string[];
+  /** Superponer en el mapa la carta del aeródromo de salida. */
+  chartOverlay: boolean;
+  /** Opacidad de la carta superpuesta (0–1). */
+  chartOpacity: number;
+  /** Carta elegida a mano (url); null = automática (las visuales del aeródromo de salida). */
+  chartPick: string | null;
   /** Mostrar los puntos significativos del AIP de Chile en el mapa. */
   showAipPoints: boolean;
   /** "ruta": solo las zonas que cruza la ruta o el Direct-To; "todas": todas las zonas. */
@@ -86,7 +92,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, zoneMode: "ruta" };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

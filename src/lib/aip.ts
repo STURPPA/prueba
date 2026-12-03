@@ -108,3 +108,25 @@ export function loadAipChartFixes(): Promise<Record<string, Record<string, AipPo
     });
   return fixesCache;
 }
+
+/** Carta georreferenciada: imagen recortada con fondo transparente y sus 4 esquinas [lon, lat]. */
+export type GeoChart = {
+  label: string;
+  type: AipChartType;
+  url: string;
+  corners: [[number, number], [number, number], [number, number], [number, number]];
+};
+let geoCache: Promise<Record<string, GeoChart[]>> | null = null;
+
+export function loadAipGeo(): Promise<Record<string, GeoChart[]>> {
+  geoCache ??= fetch("/data/aip-geo.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP geo: ${r.status}`);
+      return r.json() as Promise<Record<string, GeoChart[]>>;
+    })
+    .catch((e) => {
+      geoCache = null;
+      throw e;
+    });
+  return geoCache;
+}

@@ -6,6 +6,7 @@ import { useNav, type MapStyleId } from "./nav-provider";
 import { useOverlays } from "./overlays-provider";
 import { Sheet } from "./sheet";
 import { IconTrash } from "./icons";
+import { ChartOverlaySettings } from "./chart-overlay-controls";
 
 export function LayersPanel({ onClose }: { onClose: () => void }) {
   const { settings, updateSettings } = useNav();
@@ -45,6 +46,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
       </div>
       <Check label="Aeródromos pequeños e hidrobases (OurAirports)" checked={settings.showAirstrips} onChange={(v) => updateSettings({ showAirstrips: v })} />
       <Check label="Puntos significativos del AIP Chile (fijos y waypoints)" checked={settings.showAipPoints} onChange={(v) => updateSettings({ showAipPoints: v })} />
+      <ChartOverlaySettings />
 
       <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Capas de Google Earth (KML/KMZ)</h3>
       <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-sm font-semibold">

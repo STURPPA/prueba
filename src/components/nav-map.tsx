@@ -9,7 +9,8 @@ import type { Overlay, OverlayProps } from "@/lib/kml";
 import type { RouteZone } from "@/lib/route-zones";
 import type { ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { loadAirports, type Airport } from "@/lib/airports";
-import { loadAipPoints } from "@/lib/aip";
+import { loadAipPoints, type GeoChart } from "@/lib/aip";
+import { useChartOverlay } from "./use-chart-overlay";
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 
@@ -56,6 +57,8 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const overlayState = useRef({ overlays, hidden: settings.hiddenLayers, zones: zoneFilter, merged: mergedFids });
   const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints });
   const aipGeo = useRef<GeoJSON.FeatureCollection | null>(null);
+  const chartOv = useChartOverlay();
+  const chartState = useRef({ charts: chartOv.active, opacity: chartOv.opacity });
   const styleId = useRef(settings.mapStyle);
   const terrain3d = useRef(settings.terrain3d);
 
@@ -122,6 +125,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       apply3d(map, terrain3d.current, false);
       refreshOverlays(map, data.current, airportsGeo.current);
       if (aipGeo.current) (map.getSource("aip-pts") as GeoJSONSource | undefined)?.setData(aipGeo.current);
+      syncChartLayers(map, chartState.current.charts, chartState.current.opacity);
       const o = overlayState.current;
       syncKmlLayers(map, o.overlays, o.hidden, o.zones, o.merged);
     });
@@ -200,6 +204,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     const map = mapRef.current;
     if (map?.getSource("route")) refreshOverlays(map, data.current, null);
   }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints]);
+
+  // Carta del AIP superpuesta (desvanecida) del aeródromo de salida.
+  useEffect(() => {
+    chartState.current = { charts: chartOv.active, opacity: chartOv.opacity };
+    const map = mapRef.current;
+    if (map?.getSource("route")) syncChartLayers(map, chartOv.active, chartOv.opacity);
+  }, [chartOv.active, chartOv.opacity]);
 
   // Puntos significativos del AIP: se descargan la primera vez que se activan.
   useEffect(() => {
@@ -390,6 +401,27 @@ function addOverlays(map: MLMap, satellite: boolean) {
     },
     paint: { "text-color": "#f6c8ff", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
   });
+}
+
+/** Cartas georreferenciadas como imágenes bajo las zonas, la ruta y los aeródromos. */
+function syncChartLayers(map: MLMap, charts: GeoChart[], opacity: number) {
+  const want = new Map(charts.map((c, i) => [`chart-ov-${i}`, c]));
+  const style = map.getStyle();
+  for (const l of style.layers) if (l.id.startsWith("chart-ov-")) {
+    const c = want.get(l.id);
+    const src = map.getSource(l.id) as { url?: string } | undefined;
+    if (!c || src?.url !== c.url) { map.removeLayer(l.id); map.removeSource(l.id); }
+  }
+  const firstKml = map.getStyle().layers.find((l) => l.id.startsWith("kml-"))?.id;
+  const before = firstKml ?? (map.getLayer("track-line") ? "track-line" : undefined);
+  for (const [id, c] of want) {
+    if (!map.getSource(id)) {
+      map.addSource(id, { type: "image", url: c.url, coordinates: c.corners });
+      map.addLayer({ id, type: "raster", source: id, paint: { "raster-opacity": opacity, "raster-fade-duration": 0 } }, before);
+    } else {
+      map.setPaintProperty(id, "raster-opacity", opacity);
+    }
+  }
 }
 
 /**
