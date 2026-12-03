@@ -5,8 +5,9 @@ import {
   AIP_TYPE_LABEL, dgacLinks, loadAipChartFixes, loadAipIndex, loadAipProcs, procNote, procShortName, type AipPoint,
   type AipAerodrome, type AipChart, type AipChartType, type AipProc,
 } from "@/lib/aip";
-import { loadAirports, toWaypoint, type Airport } from "@/lib/airports";
-import { useNav, type Waypoint } from "./nav-provider";
+import { loadAirports, type Airport } from "@/lib/airports";
+import { useNav } from "./nav-provider";
+import { buildRoute } from "@/lib/proc-route";
 import { IconClose, IconMinus, IconPlus } from "./icons";
 
 const TYPE_ORDER: AipChartType[] = ["VAC", "AD", "IAC", "SID", "STAR", "AD2"];
@@ -39,48 +40,6 @@ function useAipProcs(icao: string) {
 /** La carta a la que pertenece un procedimiento: «SID 5» casa con «SID 5» o «SID 5 RWY 17». */
 const chartOf = (p: AipProc, charts: AipChart[]) =>
   charts.find((c) => c.type === p.type && (c.label === p.chart || c.label.startsWith(p.chart + " ")));
-
-type Wp = Omit<Waypoint, "id">;
-const sameWp = (a: Wp, b: Wp) => (a.ident && a.ident === b.ident) || (Math.abs(a.lat - b.lat) < 1e-4 && Math.abs(a.lon - b.lon) < 1e-4);
-
-/** Puntos que se cargan de un procedimiento. La aproximación frustrada no entra en la ruta. */
-function procPoints(p: AipProc): Wp[] {
-  const pts = p.missedFrom != null ? p.points.slice(0, p.missedFrom) : p.points;
-  return pts.map((x) => ({ lat: x.lat, lon: x.lon, ident: x.id, name: x.id, note: procNote(x) }));
-}
-
-/**
- * Inserta un procedimiento en la ruta. SID: sale del aeródromo; STAR: termina en él;
- * IAC: termina en el punto de aproximación frustrada. Al añadir, se respeta un aeródromo
- * que ya esté al inicio (SID) o al final (STAR/IAC) de la ruta.
- */
-function buildRoute(p: AipProc, airport: Airport | null, route: Wp[], mode: "replace" | "append"): Wp[] {
-  const pts = procPoints(p);
-  const apt = airport ? toWaypoint(airport) : null;
-  const isApt = (w: Wp | undefined) => !!w && !!apt && w.ident === apt.ident;
-  let out: Wp[];
-  if (p.type === "SID") {
-    const sid = apt ? [apt, ...pts] : pts;
-    if (mode === "replace") out = sid;
-    else if (isApt(route[0])) out = [...sid, ...route.slice(1)];
-    else out = [...route, ...sid];
-  } else {
-    const tail = p.type === "STAR" && apt ? [...pts, apt] : pts;
-    if (mode === "replace") out = tail;
-    else {
-      const base = isApt(route[route.length - 1]) ? route.slice(0, -1) : route;
-      out = [...base, ...tail];
-      if (p.type === "IAC" && apt && isApt(route[route.length - 1])) out.push(apt);
-    }
-  }
-  // Un punto repetido al unir tramos (fin de STAR = IAF) se deja una vez, con la restricción más reciente.
-  return out.reduce<Wp[]>((acc, w) => {
-    const prev = acc[acc.length - 1];
-    if (prev && sameWp(prev, w)) acc[acc.length - 1] = { ...prev, note: w.note ?? prev.note };
-    else acc.push(w);
-    return acc;
-  }, []);
-}
 
 /** Cartas del AIP de Chile para un aeródromo, agrupadas por tipo, con visor a pantalla completa. */
 export function AipCharts({ icao }: { icao: string }) {

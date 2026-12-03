@@ -10,6 +10,7 @@ import type { WindsResponse } from "@/app/api/winds/route";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
 import { useRouteZones } from "./overlays-provider";
+import { openProcPicker, useAerodromeProcs } from "./proc-picker";
 import { Button } from "./sheet";
 import { IconClose, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
 
@@ -135,6 +136,7 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
             ))}
           </ol>
 
+          <ProcButtons />
           <div className="grid grid-cols-2 gap-2">
             <Button variant="route" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onNavigate?.(); }}>
               {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
@@ -149,6 +151,29 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
         </>
       )}
       {sharing && <ShareRoute onClose={() => setSharing(false)} />}
+    </div>
+  );
+}
+
+/** Botones para elegir o cambiar la SID de salida y la llegada (STAR/IAC) del destino. */
+function ProcButtons() {
+  const { route } = useNav();
+  const first = route[0], last = route.length > 1 ? route[route.length - 1] : undefined;
+  const dep = useAerodromeProcs(first?.ident);
+  const arr = useAerodromeProcs(last?.ident);
+  const destIcao = last?.ident && !last.proc ? last.ident : undefined;
+  const showDep = !!first?.ident && dep.sid.length > 0;
+  const showArr = !!destIcao && (arr.star.length > 0 || arr.iac.length > 0);
+  if (!showDep && !showArr) return null;
+  const hasSid = route.some((w) => w.proc === "SID"), hasArr = route.some((w) => w.proc === "STAR" || w.proc === "IAC");
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {showDep ? (
+        <Button onClick={() => openProcPicker(first!.ident!, "dep")}>{hasSid ? "Cambiar SID" : "Elegir SID"} · {first!.ident}</Button>
+      ) : <span />}
+      {showArr ? (
+        <Button onClick={() => openProcPicker(destIcao!, "arr")}>{hasArr ? "Cambiar llegada" : "Elegir STAR/IAC"} · {destIcao}</Button>
+      ) : <span />}
     </div>
   );
 }

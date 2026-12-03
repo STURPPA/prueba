@@ -3,6 +3,7 @@
 import { usePathname } from "next/navigation";
 import { MapScreen } from "./map-screen";
 import { TabBar } from "./tab-bar";
+import { ProcedurePrompt } from "./proc-picker";
 
 /** El mapa vive en el layout para no recrearse al cambiar de pestaña. */
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -14,6 +15,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {!onMap && <div className="absolute inset-0 overflow-y-auto bg-bg">{children}</div>}
       </div>
       <TabBar />
+      <ProcedurePrompt />
     </div>
   );
 }
