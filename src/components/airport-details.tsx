@@ -1,0 +1,71 @@
+"use client";
+
+import type { Airport } from "@/lib/airports";
+import { TYPE_LABEL } from "@/lib/airports";
+import { bearingDeg, distanceNm, fmt3, formatCoord } from "@/lib/geo";
+import { useNav } from "./nav-provider";
+
+export function AirportTitle({ a }: { a: Airport }) {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline gap-2">
+        <span className="font-mono text-xl font-bold">{a.ident}</span>
+        <span className="text-xs text-muted">{TYPE_LABEL[a.type]}</span>
+      </div>
+      <p className="truncate text-sm text-muted">{a.name}{a.city ? ` · ${a.city}` : ""} · {a.country}</p>
+    </div>
+  );
+}
+
+export function AirportInfo({ a }: { a: Airport }) {
+  const { fix } = useNav();
+  return (
+    <div className="space-y-4 text-sm">
+      <div className="grid grid-cols-3 gap-2">
+        <Stat label="Elevación" value={a.elevFt != null ? `${a.elevFt} ft` : "—"} />
+        <Stat label="Distancia" value={fix ? `${distanceNm(fix, a).toFixed(1)} nm` : "—"} />
+        <Stat label="Rumbo" value={fix ? `${fmt3(bearingDeg(fix, a))}°` : "—"} />
+      </div>
+      <p className="font-mono text-xs text-muted">{formatCoord(a)}</p>
+      {a.runways.length > 0 && (
+        <section>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas</h3>
+          <ul className="divide-y divide-line rounded-xl bg-surface-2">
+            {a.runways.map((r, i) => (
+              <li key={i} className="flex justify-between px-3 py-2">
+                <span className="font-mono font-semibold">{r.name}</span>
+                <span className="text-muted">
+                  {r.lengthFt ? `${r.lengthFt.toLocaleString("es")} ft · ${Math.round(r.lengthFt * 0.3048)} m` : ""}
+                  {r.surface ? ` · ${r.surface}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {a.freqs.length > 0 && (
+        <section>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Frecuencias</h3>
+          <ul className="divide-y divide-line rounded-xl bg-surface-2">
+            {a.freqs.map((f, i) => (
+              <li key={i} className="flex justify-between px-3 py-2">
+                <span>{f.type}</span>
+                <span className="font-mono">{f.mhz.toFixed(3)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <p className="text-xs text-muted">Datos de OurAirports. Verifica siempre con la publicación oficial (AIP) antes de volar.</p>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-surface-2 px-3 py-2">
+      <div className="text-[10px] tracking-wider text-muted uppercase">{label}</div>
+      <div className="font-mono font-semibold">{value}</div>
+    </div>
+  );
+}

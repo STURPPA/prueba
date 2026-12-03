@@ -1,0 +1,282 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { bearingDeg, destination, distanceNm, norm360, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
+import { loadJSON, saveJSON } from "@/lib/storage";
+
+export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo";
+
+export type Fix = LatLon & {
+  altFt: number | null;
+  gsKt: number | null;
+  trk: number | null;
+  accuracyM: number | null;
+  time: number;
+};
+
+export type Waypoint = LatLon & { id: string; name: string; ident?: string };
+
+export type TrackPoint = [lon: number, lat: number, altFt: number | null, time: number];
+
+export type Flight = {
+  id: string;
+  start: number;
+  end: number;
+  distNm: number;
+  maxAltFt: number | null;
+  maxGsKt: number | null;
+  points: TrackPoint[];
+};
+
+export type MapStyleId = "oscuro" | "claro" | "topo" | "satelite";
+
+export type Settings = {
+  demo: boolean;
+  mapStyle: MapStyleId;
+  showAirstrips: boolean;
+};
+
+type NavState = {
+  fix: Fix | null;
+  status: GpsStatus;
+  target: Waypoint | null;
+  route: Waypoint[];
+  recording: TrackPoint[] | null;
+  recordingStart: number | null;
+  flights: Flight[];
+  settings: Settings;
+  /** Distancia y rumbo al objetivo activo, si hay posición. */
+  toTarget: { distNm: number; brg: number } | null;
+  directTo: (wp: Omit<Waypoint, "id"> | null) => void;
+  addToRoute: (wp: Omit<Waypoint, "id">) => void;
+  removeFromRoute: (id: string) => void;
+  moveInRoute: (id: string, delta: -1 | 1) => void;
+  clearRoute: () => void;
+  activateRoute: (fromIndex?: number) => void;
+  startRecording: () => void;
+  stopRecording: () => void;
+  deleteFlight: (id: string) => void;
+  updateSettings: (patch: Partial<Settings>) => void;
+};
+
+const NavContext = createContext<NavState | null>(null);
+
+export function useNav() {
+  const ctx = useContext(NavContext);
+  if (!ctx) throw new Error("useNav debe usarse dentro de NavProvider");
+  return ctx;
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10);
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "oscuro", showAirstrips: true };
+
+export function NavProvider({ children }: { children: React.ReactNode }) {
+  const [hydrated, setHydrated] = useState(false);
+  const [fix, setFix] = useState<Fix | null>(null);
+  const [status, setStatus] = useState<GpsStatus>("off");
+  const [target, setTarget] = useState<Waypoint | null>(null);
+  const [route, setRoute] = useState<Waypoint[]>([]);
+  const [recording, setRecording] = useState<TrackPoint[] | null>(null);
+  const [recordingStart, setRecordingStart] = useState<number | null>(null);
+  const [flights, setFlights] = useState<Flight[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const lastFix = useRef<Fix | null>(null);
+
+  // Cargar estado persistido una vez montado en el navegador.
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- lectura única de localStorage tras montar */
+    setTarget(loadJSON("rumbo.target", null));
+    setRoute(loadJSON("rumbo.route", []));
+    setFlights(loadJSON("rumbo.flights", []));
+    setSettings({ ...DEFAULT_SETTINGS, ...loadJSON("rumbo.settings", {}) });
+    const rec = loadJSON<{ start: number; points: TrackPoint[] } | null>("rumbo.recording", null);
+    if (rec) {
+      setRecording(rec.points);
+      setRecordingStart(rec.start);
+    }
+    lastFix.current = loadJSON("rumbo.lastFix", null);
+    setHydrated(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+
+  useEffect(() => { if (hydrated) saveJSON("rumbo.target", target); }, [hydrated, target]);
+  useEffect(() => { if (hydrated) saveJSON("rumbo.route", route); }, [hydrated, route]);
+  useEffect(() => { if (hydrated) saveJSON("rumbo.flights", flights); }, [hydrated, flights]);
+  useEffect(() => { if (hydrated) saveJSON("rumbo.settings", settings); }, [hydrated, settings]);
+  useEffect(() => {
+    if (!hydrated) return;
+    saveJSON("rumbo.recording", recording && recordingStart ? { start: recordingStart, points: recording } : null);
+  }, [hydrated, recording, recordingStart]);
+
+  const acceptFix = useCallback((next: Fix) => {
+    const prev = lastFix.current;
+    // Si el GPS no entrega velocidad o rumbo, los derivamos del fix anterior.
+    if (prev && (next.gsKt == null || next.trk == null)) {
+      const dt = (next.time - prev.time) / 3600000;
+      const d = distanceNm(prev, next);
+      if (dt > 0 && dt < 0.01) {
+        if (next.gsKt == null) next.gsKt = d / dt;
+        if (next.trk == null && d > 0.005) next.trk = bearingDeg(prev, next);
+      }
+    }
+    if (next.trk == null && next.gsKt != null && next.gsKt > 3 && prev?.trk != null) next.trk = prev.trk;
+    lastFix.current = next;
+    setFix(next);
+    setRecording((rec) => {
+      if (!rec) return rec;
+      const last = rec[rec.length - 1];
+      if (last && next.time - last[3] < 2000) return rec;
+      if (last && distanceNm({ lon: last[0], lat: last[1] }, next) < 0.02) return rec;
+      return [...rec, [round5(next.lon), round5(next.lat), next.altFt == null ? null : Math.round(next.altFt), next.time]];
+    });
+  }, []);
+
+  // Persistir la última posición cada cierto tiempo, para centrar el mapa al abrir.
+  useEffect(() => {
+    const t = setInterval(() => lastFix.current && saveJSON("rumbo.lastFix", lastFix.current), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  // GPS real del navegador.
+  useEffect(() => {
+    if (!hydrated || settings.demo) return;
+    if (!("geolocation" in navigator)) {
+      setStatus("error"); // eslint-disable-line react-hooks/set-state-in-effect
+      return;
+    }
+    setStatus("searching");
+    const id = navigator.geolocation.watchPosition(
+      (p) => {
+        const c = p.coords;
+        acceptFix({
+          lat: c.latitude,
+          lon: c.longitude,
+          altFt: c.altitude == null ? null : c.altitude * M_TO_FT,
+          gsKt: c.speed == null || Number.isNaN(c.speed) ? null : c.speed * MS_TO_KT,
+          trk: c.heading == null || Number.isNaN(c.heading) ? null : c.heading,
+          accuracyM: c.accuracy,
+          time: p.timestamp,
+        });
+        setStatus("ok");
+      },
+      (err) => setStatus(err.code === err.PERMISSION_DENIED ? "denied" : "error"),
+      { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [hydrated, settings.demo, acceptFix]);
+
+  // Modo demo: un avión simulado a 105 kt que vira hacia el objetivo activo.
+  const targetRef = useRef(target);
+  useEffect(() => { targetRef.current = target; }, [target]);
+  useEffect(() => {
+    if (!hydrated || !settings.demo) return;
+    setStatus("demo"); // eslint-disable-line react-hooks/set-state-in-effect
+    const start = lastFix.current ?? { lat: 40.4168, lon: -3.7038 };
+    let pos: LatLon = { lat: start.lat, lon: start.lon };
+    let trk = lastFix.current?.trk ?? 90;
+    let alt = 3500;
+    const gs = 105;
+    const tick = 1000;
+    const t = setInterval(() => {
+      const tgt = targetRef.current;
+      if (tgt) {
+        const want = bearingDeg(pos, tgt);
+        const diff = ((want - trk + 540) % 360) - 180;
+        trk = norm360(trk + Math.max(-3, Math.min(3, diff))); // viraje estándar 3°/s
+      }
+      pos = destination(pos, trk, (gs * tick) / 3600000);
+      alt += Math.sin(Date.now() / 20000) * 2;
+      acceptFix({ ...pos, altFt: alt, gsKt: gs, trk, accuracyM: 5, time: Date.now() });
+    }, tick);
+    return () => clearInterval(t);
+  }, [hydrated, settings.demo, acceptFix]);
+
+  const directTo = useCallback((wp: Omit<Waypoint, "id"> | null) => {
+    setTarget(wp ? { ...wp, id: uid() } : null);
+  }, []);
+
+  const addToRoute = useCallback((wp: Omit<Waypoint, "id">) => {
+    setRoute((r) => [...r, { ...wp, id: uid() }]);
+  }, []);
+
+  const removeFromRoute = useCallback((id: string) => setRoute((r) => r.filter((w) => w.id !== id)), []);
+  const moveInRoute = useCallback((id: string, delta: -1 | 1) => {
+    setRoute((r) => {
+      const i = r.findIndex((w) => w.id === id);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= r.length) return r;
+      const copy = [...r];
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+      return copy;
+    });
+  }, []);
+  const clearRoute = useCallback(() => setRoute([]), []);
+
+  /** Navegar la ruta: el objetivo pasa a ser un punto de la ruta (mismo id). */
+  const activateRoute = useCallback(
+    (fromIndex = 0) => {
+      if (route[fromIndex]) setTarget(route[fromIndex]);
+    },
+    [route],
+  );
+
+  const startRecording = useCallback(() => {
+    setRecordingStart(Date.now());
+    const f = lastFix.current;
+    setRecording(f ? [[round5(f.lon), round5(f.lat), f.altFt == null ? null : Math.round(f.altFt), Date.now()]] : []);
+  }, []);
+
+  const stopRecording = useCallback(() => {
+    if (recording && recordingStart && recording.length > 1) {
+      let dist = 0, maxAlt: number | null = null;
+      for (let i = 1; i < recording.length; i++) {
+        const a = recording[i - 1], b = recording[i];
+        dist += distanceNm({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] });
+      }
+      for (const p of recording) if (p[2] != null) maxAlt = Math.max(maxAlt ?? -Infinity, p[2]);
+      let maxGs: number | null = null;
+      for (let i = 1; i < recording.length; i++) {
+        const a = recording[i - 1], b = recording[i];
+        const dt = (b[3] - a[3]) / 3600000;
+        if (dt > 0) maxGs = Math.max(maxGs ?? 0, distanceNm({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }) / dt);
+      }
+      const flight: Flight = {
+        id: uid(),
+        start: recordingStart,
+        end: Date.now(),
+        distNm: dist,
+        maxAltFt: maxAlt,
+        maxGsKt: maxGs,
+        points: recording,
+      };
+      setFlights((f) => [flight, ...f]);
+    }
+    setRecording(null);
+    setRecordingStart(null);
+  }, [recording, recordingStart]);
+
+  const deleteFlight = useCallback((id: string) => setFlights((f) => f.filter((x) => x.id !== id)), []);
+  const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);
+
+  const toTarget = useMemo(
+    () => (fix && target ? { distNm: distanceNm(fix, target), brg: bearingDeg(fix, target) } : null),
+    [fix, target],
+  );
+
+  // Secuenciado automático: al llegar a menos de 1 NM de un punto de la ruta, pasa al siguiente.
+  useEffect(() => {
+    if (!toTarget || !target || toTarget.distNm > 1) return;
+    const i = route.findIndex((w) => w.id === target.id);
+    if (i >= 0 && i < route.length - 1) setTarget(route[i + 1]); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [toTarget, target, route]);
+
+  const value: NavState = {
+    fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
+    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute,
+    startRecording, stopRecording, deleteFlight, updateSettings,
+  };
+
+  return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
+}
+
+const round5 = (v: number) => Math.round(v * 1e5) / 1e5;

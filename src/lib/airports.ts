@@ -1,0 +1,113 @@
+import { distanceNm, bearingDeg, type LatLon } from "./geo";
+
+export type AirportType = "L" | "M" | "S" | "W";
+export type Runway = { name: string; lengthFt: number; surface: string; hdg: number | null };
+export type Frequency = { type: string; mhz: number };
+
+export type Airport = {
+  ident: string;
+  name: string;
+  type: AirportType;
+  lat: number;
+  lon: number;
+  elevFt: number | null;
+  country: string;
+  city: string;
+  runways: Runway[];
+  freqs: Frequency[];
+};
+
+export const TYPE_LABEL: Record<AirportType, string> = {
+  L: "Aeropuerto grande",
+  M: "Aeropuerto mediano",
+  S: "Aeródromo",
+  W: "Hidrobase",
+};
+
+type Raw = [string, string, AirportType, number, number, number | null, string, string, [string, number, string, number | null][], [string, number][]];
+
+let cache: Promise<Airport[]> | null = null;
+let grid: Map<string, Airport[]> | null = null;
+const CELL = 1; // celdas de 1° para búsquedas cercanas
+
+const key = (lat: number, lon: number) => `${Math.floor(lat / CELL)}:${Math.floor(lon / CELL)}`;
+
+export function loadAirports(): Promise<Airport[]> {
+  cache ??= fetch("/data/airports.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`No se pudieron cargar los aeródromos (${r.status})`);
+      return r.json() as Promise<Raw[]>;
+    })
+    .then((rows) => {
+      const list = rows.map(
+        ([ident, name, type, lat, lon, elevFt, country, city, rw, fq]): Airport => ({
+          ident, name, type, lat, lon, elevFt, country, city,
+          runways: rw.map(([n, l, s, h]) => ({ name: n, lengthFt: l, surface: s, hdg: h })),
+          freqs: fq.map(([t, m]) => ({ type: t, mhz: m })),
+        }),
+      );
+      grid = new Map();
+      for (const a of list) {
+        const k = key(a.lat, a.lon);
+        const cell = grid.get(k);
+        if (cell) cell.push(a);
+        else grid.set(k, [a]);
+      }
+      return list;
+    })
+    .catch((e) => {
+      cache = null;
+      throw e;
+    });
+  return cache;
+}
+
+export type Nearby = { airport: Airport; distNm: number; brg: number };
+
+/** Aeródromos más cercanos, buscando en anillos de celdas crecientes. */
+export function nearest(pos: LatLon, count = 15, opts: { includeWater?: boolean } = {}): Nearby[] {
+  if (!grid) return [];
+  const cy = Math.floor(pos.lat / CELL), cx = Math.floor(pos.lon / CELL);
+  const found: Nearby[] = [];
+  for (let r = 0; r <= 12; r++) {
+    for (let y = cy - r; y <= cy + r; y++) {
+      for (let x = cx - r; x <= cx + r; x++) {
+        if (Math.max(Math.abs(y - cy), Math.abs(x - cx)) !== r) continue;
+        const wx = ((x + 180) % 360 + 360) % 360 - 180;
+        for (const a of grid.get(`${y}:${wx}`) ?? []) {
+          if (a.type === "W" && !opts.includeWater) continue;
+          found.push({ airport: a, distNm: distanceNm(pos, a), brg: bearingDeg(pos, a) });
+        }
+      }
+    }
+    // Con r anillos ya cubrimos al menos r*60 NM en latitud; paramos si basta.
+    if (found.length >= count && r >= 1) {
+      found.sort((a, b) => a.distNm - b.distNm);
+      if (found[count - 1].distNm < r * 60 * Math.cos((pos.lat * Math.PI) / 180)) break;
+    }
+  }
+  return found.sort((a, b) => a.distNm - b.distNm).slice(0, count);
+}
+
+const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export function searchAirports(list: Airport[], query: string, limit = 30): Airport[] {
+  const q = strip(query.trim());
+  if (q.length < 2) return [];
+  const rank = (a: Airport) => {
+    const id = a.ident.toLowerCase();
+    if (id === q) return 0;
+    if (id.startsWith(q)) return 1;
+    const n = strip(a.name), c = strip(a.city);
+    if (n.startsWith(q) || c.startsWith(q)) return 2;
+    if (n.includes(q) || c.includes(q)) return 3;
+    return -1;
+  };
+  const typeOrder = { L: 0, M: 1, S: 2, W: 3 };
+  return list
+    .map((a) => ({ a, r: rank(a) }))
+    .filter((x) => x.r >= 0)
+    .sort((x, y) => x.r - y.r || typeOrder[x.a.type] - typeOrder[y.a.type])
+    .slice(0, limit)
+    .map((x) => x.a);
+}

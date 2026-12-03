@@ -1,0 +1,285 @@
+"use client";
+
+import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { useNav } from "./nav-provider";
+import { loadAirports, type Airport } from "@/lib/airports";
+import { MAP_STYLES, OFFLINE_STYLE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
+import { greatCircle, type LatLon } from "@/lib/geo";
+
+export type NavMapHandle = {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  flyTo: (p: LatLon, zoom?: number) => void;
+};
+
+type Props = {
+  follow: boolean;
+  trackUp: boolean;
+  onUserPan: () => void;
+  onSelectAirport: (a: Airport) => void;
+  onSelectPoint: (p: LatLon) => void;
+};
+
+/** [tipo, zoom mínimo del punto, zoom mínimo de la etiqueta] */
+const APT_TYPES = [["L", 0, 6], ["M", 5.5, 7.5], ["S", 7.5, 9], ["W", 9, 10]] as const;
+const AIRPORT_LAYERS = APT_TYPES.flatMap(([t]) => [`apt-circle-${t}`, `apt-label-${t}`]);
+setWorkerUrl(new URL("/maplibre/maplibre-gl-worker.mjs", window.location.origin).href);
+
+const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
+  { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint },
+  ref,
+) {
+  const { fix, target, route, recording, settings } = useNav();
+  const container = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<MLMap | null>(null);
+  const markerRef = useRef<Marker | null>(null);
+  const airportsById = useRef(new Map<string, Airport>());
+  const airportsGeo = useRef<GeoJSON.FeatureCollection>(empty);
+  const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint });
+  const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips });
+  const styleId = useRef(settings.mapStyle);
+
+  useEffect(() => { handlers.current = { onUserPan, onSelectAirport, onSelectPoint }; });
+
+  useImperativeHandle(ref, () => ({
+    zoomIn: () => mapRef.current?.zoomIn(),
+    zoomOut: () => mapRef.current?.zoomOut(),
+    flyTo: (p, zoom) => mapRef.current?.flyTo({ center: [p.lon, p.lat], zoom: zoom ?? Math.max(mapRef.current.getZoom(), 10) }),
+  }));
+
+  // Crear el mapa una sola vez.
+  useEffect(() => {
+    if (!container.current) return;
+    const known = lastKnown();
+    const start = data.current.fix ?? known ?? { lat: 40.4168, lon: -3.7038 };
+    const map = new MLMap({
+      container: container.current,
+      style: MAP_STYLES[styleId.current].style,
+      center: [start.lon, start.lat],
+      zoom: data.current.fix || known ? 9 : 5,
+      attributionControl: { compact: true },
+      pitchWithRotate: false,
+      dragRotate: false,
+    });
+    map.touchZoomRotate.disableRotation();
+    mapRef.current = map;
+
+    const el = document.createElement("div");
+    el.innerHTML = AIRCRAFT_SVG;
+    el.style.display = "none";
+    markerRef.current = new Marker({ element: el, rotationAlignment: "map", pitchAlignment: "map" })
+      .setLngLat([start.lon, start.lat])
+      .addTo(map);
+
+    // Si el estilo base no carga (sin conexión), usar uno mínimo para no perder las capas propias.
+    map.on("error", (e) => {
+      if (!map.isStyleLoaded() && !map.getSource("route") && /styles\//.test(String(e.error?.message))) {
+        map.setStyle(OFFLINE_STYLE);
+      }
+    });
+
+    map.on("style.load", () => {
+      addOverlays(map);
+      refreshOverlays(map, data.current, airportsGeo.current);
+    });
+
+    map.on("dragstart", (e: { originalEvent?: Event }) => {
+      if (e.originalEvent) handlers.current.onUserPan();
+    });
+
+    map.on("click", (e: MapMouseEvent) => {
+      const pad = 12;
+      const feats = map.queryRenderedFeatures(
+        [[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]],
+        { layers: AIRPORT_LAYERS.filter((l) => map.getLayer(l)) },
+      );
+      const ident = feats[0]?.properties?.ident as string | undefined;
+      const apt = ident ? airportsById.current.get(ident) : undefined;
+      if (apt) handlers.current.onSelectAirport(apt);
+      else handlers.current.onSelectPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+    });
+
+    for (const [t] of APT_TYPES) {
+      map.on("mouseenter", `apt-circle-${t}`, () => (map.getCanvas().style.cursor = "pointer"));
+      map.on("mouseleave", `apt-circle-${t}`, () => (map.getCanvas().style.cursor = ""));
+    }
+
+    loadAirports()
+      .then((list) => {
+        for (const a of list) airportsById.current.set(a.ident, a);
+        airportsGeo.current = {
+          type: "FeatureCollection",
+          features: list.map((a) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [a.lon, a.lat] },
+            properties: { ident: a.ident, t: a.type },
+          })),
+        };
+        (map.getSource("airports") as GeoJSONSource | undefined)?.setData(airportsGeo.current);
+      })
+      .catch((e) => console.error(e));
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  // Cambio de estilo de mapa base.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || styleId.current === settings.mapStyle) return;
+    styleId.current = settings.mapStyle;
+    map.setStyle(MAP_STYLES[settings.mapStyle].style);
+  }, [settings.mapStyle]);
+
+  // Actualizar capas propias cuando cambian los datos.
+  useEffect(() => {
+    data.current = { fix, target, route, recording, showAirstrips: settings.showAirstrips };
+    const map = mapRef.current;
+    if (map?.getSource("route")) refreshOverlays(map, data.current, null);
+  }, [fix, target, route, recording, settings.showAirstrips]);
+
+  // Avión y modo seguimiento.
+  useEffect(() => {
+    const map = mapRef.current, marker = markerRef.current;
+    if (!map || !marker || !fix) return;
+    const el = marker.getElement();
+    el.style.display = "";
+    marker.setLngLat([fix.lon, fix.lat]).setRotation(fix.trk ?? 0);
+    if (follow) {
+      map.easeTo({
+        center: [fix.lon, fix.lat],
+        bearing: trackUp && fix.trk != null ? fix.trk : 0,
+        duration: 800,
+        essential: true,
+      });
+    }
+  }, [fix, follow, trackUp]);
+
+  // Al volver a norte arriba sin seguimiento, enderezar el mapa.
+  useEffect(() => {
+    if (!trackUp) mapRef.current?.easeTo({ bearing: 0, duration: 400 });
+  }, [trackUp]);
+
+  return (
+    <div className="absolute inset-0">
+      <div ref={container} className="h-full w-full" />
+    </div>
+  );
+});
+
+function lastKnown(): LatLon | null {
+  try {
+    const f = JSON.parse(localStorage.getItem("rumbo.lastFix") ?? "null");
+    if (f?.lat != null) return f;
+  } catch {}
+  return null;
+}
+
+function addOverlays(map: MLMap) {
+  map.addSource("airports", { type: "geojson", data: empty });
+  map.addSource("route", { type: "geojson", data: empty });
+  map.addSource("route-pts", { type: "geojson", data: empty });
+  map.addSource("direct", { type: "geojson", data: empty });
+  map.addSource("track", { type: "geojson", data: empty });
+
+  map.addLayer({
+    id: "track-line", type: "line", source: "track",
+    paint: { "line-color": "#3ddc84", "line-width": 3, "line-opacity": 0.8 },
+    layout: { "line-cap": "round", "line-join": "round" },
+  });
+  map.addLayer({
+    id: "route-line", type: "line", source: "route",
+    paint: { "line-color": "#e040fb", "line-width": 3, "line-opacity": 0.55, "line-dasharray": [2, 1.5] },
+    layout: { "line-cap": "round", "line-join": "round" },
+  });
+  map.addLayer({
+    id: "direct-line", type: "line", source: "direct",
+    paint: { "line-color": "#e040fb", "line-width": 4 },
+    layout: { "line-cap": "round", "line-join": "round" },
+  });
+
+  for (const [t, minzoom] of APT_TYPES) {
+    map.addLayer({
+      id: `apt-circle-${t}`, type: "circle", source: "airports", minzoom,
+      filter: ["==", ["get", "t"], t],
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, t === "L" ? 4 : 2.5, 10, t === "L" ? 8 : t === "M" ? 7 : 5.5],
+        "circle-color": t === "W" ? "#4f7cff" : t === "S" ? "#9fb3c8" : "#3ec7ff",
+        "circle-stroke-color": "#0a0e13",
+        "circle-stroke-width": 1.5,
+      },
+    });
+  }
+  for (const [t, , labelZoom] of APT_TYPES) {
+    map.addLayer({
+      id: `apt-label-${t}`, type: "symbol", source: "airports", minzoom: labelZoom,
+      filter: ["==", ["get", "t"], t],
+      layout: {
+        "text-field": ["get", "ident"],
+        "text-font": t === "L" ? LABEL_FONT_BOLD : LABEL_FONT,
+        "text-size": 12,
+        "text-offset": [0, 1.1],
+        "text-anchor": "top",
+        "text-optional": true,
+      },
+      paint: { "text-color": "#e8eef5", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
+    });
+  }
+
+  map.addLayer({
+    id: "route-pt", type: "circle", source: "route-pts",
+    paint: { "circle-radius": 9, "circle-color": "#e040fb", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
+  });
+  map.addLayer({
+    id: "route-pt-num", type: "symbol", source: "route-pts",
+    layout: { "text-field": ["get", "n"], "text-font": LABEL_FONT_BOLD, "text-size": 11, "text-allow-overlap": true },
+    paint: { "text-color": "#fff" },
+  });
+}
+
+type OverlayData = {
+  fix: LatLon | null;
+  target: LatLon | null;
+  route: LatLon[];
+  recording: [number, number, number | null, number][] | null;
+  showAirstrips: boolean;
+};
+
+function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCollection | null) {
+  const set = (id: string, fc: GeoJSON.FeatureCollection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(fc);
+  if (airports) set("airports", airports);
+
+  const line = (coords: [number, number][]): GeoJSON.FeatureCollection => ({
+    type: "FeatureCollection",
+    features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [],
+  });
+
+  const routeCoords: [number, number][] = [];
+  d.route.forEach((p, i) => {
+    if (i === 0) routeCoords.push([p.lon, p.lat]);
+    else routeCoords.push(...greatCircle(d.route[i - 1], p).slice(1));
+  });
+  set("route", line(routeCoords));
+  set("route-pts", {
+    type: "FeatureCollection",
+    features: d.route.map((p, i) => ({ type: "Feature", properties: { n: String(i + 1) }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
+  });
+  set("direct", line(d.fix && d.target ? greatCircle(d.fix, d.target) : []));
+  set("track", line((d.recording ?? []).map((p) => [p[0], p[1]])));
+
+  const vis = d.showAirstrips ? "visible" : "none";
+  for (const id of ["apt-circle-S", "apt-label-S", "apt-circle-W", "apt-label-W"]) {
+    if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", vis);
+  }
+}
+
+const AIRCRAFT_SVG = `<svg width="44" height="44" viewBox="0 0 24 24" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,.8))">
+  <path d="M12 1.5c.9 0 1.4 1 1.4 2.2v5.2l7.6 4.5v2.2l-7.6-2.3v4.4l2.3 1.8v1.7L12 20.3l-3.7.9v-1.7l2.3-1.8v-4.4L3 15.6v-2.2l7.6-4.5V3.7c0-1.2.5-2.2 1.4-2.2Z"
+    fill="#ffd60a" stroke="#0a0e13" stroke-width="0.9" stroke-linejoin="round"/>
+</svg>`;

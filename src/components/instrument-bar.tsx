@@ -1,0 +1,61 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useNav, type GpsStatus } from "./nav-provider";
+import { fmt3, formatEte } from "@/lib/geo";
+
+const STATUS: Record<GpsStatus, { label: string; color: string }> = {
+  off: { label: "GPS", color: "bg-muted" },
+  searching: { label: "Buscando", color: "bg-warn animate-pulse" },
+  ok: { label: "GPS", color: "bg-good" },
+  denied: { label: "Sin permiso", color: "bg-bad" },
+  error: { label: "Sin GPS", color: "bg-bad" },
+  demo: { label: "Demo", color: "bg-accent" },
+};
+
+function Cell({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col items-center px-1 py-1.5">
+      <span className="text-[10px] font-medium tracking-wider text-muted">{label}</span>
+      <span className={`font-mono text-base leading-tight font-semibold whitespace-nowrap tabular-nums sm:text-lg ${accent ? "text-route" : ""}`}>
+        {value}
+        {unit && <span className="ml-0.5 text-[10px] font-normal text-muted">{unit}</span>}
+      </span>
+    </div>
+  );
+}
+
+export function InstrumentBar() {
+  const { fix, status, toTarget, target } = useNav();
+  const s = STATUS[status];
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 2000);
+    return () => clearInterval(t);
+  }, []);
+  const stale = !!fix && now > 0 && now - fix.time > 10000;
+  return (
+    <div className="pt-safe pointer-events-auto bg-bg/90 backdrop-blur border-b border-line">
+      <div className="flex items-stretch divide-x divide-line">
+        <Cell label="GS" value={fix?.gsKt != null ? String(Math.round(fix.gsKt)) : "--"} unit="kt" />
+        <Cell label="ALT" value={fix?.altFt != null ? String(Math.round(fix.altFt / 10) * 10) : "----"} unit="ft" />
+        <Cell label="TRK" value={fmt3(fix?.trk)} unit="°" />
+        <Cell label="BRG" value={fmt3(toTarget?.brg)} unit="°" accent={!!target} />
+        <Cell label="DIST" value={toTarget ? toTarget.distNm.toFixed(toTarget.distNm < 10 ? 1 : 0) : "--"} unit="nm" accent={!!target} />
+        <Cell label="ETE" value={toTarget ? formatEte(toTarget.distNm, fix?.gsKt ?? null) : "--:--"} accent={!!target} />
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-1 text-xs">
+        <span className="flex items-center gap-1.5 text-muted">
+          <span className={`inline-block size-2 rounded-full ${stale ? "bg-warn" : s.color}`} />
+          {stale ? "GPS sin señal" : s.label}
+          {fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
+        </span>
+        {target ? (
+          <span className="truncate font-medium text-route">→ {target.ident ?? target.name}</span>
+        ) : (
+          <span className="text-muted">Sin destino</span>
+        )}
+      </div>
+    </div>
+  );
+}

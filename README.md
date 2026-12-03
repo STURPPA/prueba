@@ -1,36 +1,55 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Rumbo · Navegación VFR
 
-## Getting Started
+App web instalable (PWA) de navegación para aviación general, pensada para el teléfono o la tablet en cabina.
 
-First, run the development server:
+## Qué hace (MVP)
+
+- **Mapa** MapLibre con fondo oscuro, calles, topográfico o satélite; norte arriba o track arriba; centrar en el avión y zoom.
+- **Instrumentos**: GS, altitud GPS, TRK, BRG y distancia/ETE al destino, y estado del GPS.
+- **Direct-To** a cualquier aeródromo (buscador por OACI, nombre o ciudad) o a un punto tocado en el mapa.
+- **Cercanos**: los 20 aeródromos más próximos con distancia y rumbo, y D→ con un toque.
+- **Ruta**: añade aeródromos o puntos del mapa, reordena, navega la ruta con secuenciado automático a 1 nm.
+- **Grabación de vuelo**: traza GPS guardada en el dispositivo, bitácora y exportación GPX.
+- **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
+- **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra.
+- Funciona sin conexión para la app y los datos de aeródromos (service worker). Si el mapa base no carga, se siguen viendo aeródromos, ruta y avión.
+
+Los rumbos son verdaderos (°T). Es una ayuda de conciencia situacional, no un instrumento certificado.
+
+## Stack
+
+Next.js 16 (App Router, Turbopack) · React 19 · Tailwind CSS 4 · MapLibre GL 6 · Geolocalización del navegador.
+Sin backend por ahora: todo el estado vive en `localStorage`.
+
+## Desarrollo
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install      # también copia el worker de MapLibre a public/maplibre
+npm run dev      # http://localhost:3000
+npm run build && npm start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+La geolocalización exige HTTPS fuera de `localhost`. Para probar en el teléfono, despliega (por ejemplo en Vercel) o usa un túnel HTTPS.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Datos
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`public/data/airports.json` se genera desde [OurAirports](https://ourairports.com/data/) (dominio público):
 
-## Learn More
+```bash
+# descarga airports.csv, runways.csv y airport-frequencies.csv en una carpeta, luego:
+npm run data:airports -- <carpeta>
+```
 
-To learn more about Next.js, take a look at the following resources:
+Mapas: OpenFreeMap / OpenStreetMap, OpenTopoMap y Esri World Imagery, con sus atribuciones.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Estructura
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- `src/app/(tabs)/` pestañas Mapa, Explorar, Vuelos, Comunidad y Perfil.
+- `src/components/app-shell.tsx` mantiene el mapa montado entre pestañas.
+- `src/components/nav-provider.tsx` GPS, modo demo, destino, ruta, grabación y ajustes.
+- `src/components/nav-map.tsx` mapa y capas propias.
+- `src/lib/geo.ts` distancias, rumbos y ortodrómicas; `src/lib/airports.ts` carga, búsqueda y cercanos.
 
-## Deploy on Vercel
+## Próximos pasos
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Espacios aéreos y cartas (OpenAIP), declinación magnética, METAR/TAF, mapas sin conexión, cuentas de usuario y comunidad.
