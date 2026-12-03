@@ -1,0 +1,152 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { AeroData } from "@/app/api/aero/[icao]/route";
+import { decodeMetar, formatTaf, type FlightCat } from "@/lib/metar";
+import { loadJSON, saveJSON } from "@/lib/storage";
+
+const CAT_STYLE: Record<FlightCat, string> = {
+  VFR: "bg-good/20 text-good",
+  MVFR: "bg-accent/20 text-accent",
+  IFR: "bg-bad/20 text-bad",
+  LIFR: "bg-route/25 text-route",
+};
+
+const ago = (iso: string | null, now: number) => {
+  if (!iso) return "";
+  const m = Math.round((now - Date.parse(iso)) / 60000);
+  if (!Number.isFinite(m)) return "";
+  return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.floor(m / 60)} h ${m % 60} min` : `hace ${Math.floor(m / 1440)} días`;
+};
+
+const fmtUtc = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}Z` : "");
+
+/** METAR, TAF y NOTAM en vivo del aeródromo, con la última consulta guardada para usar sin conexión. */
+export function AeroInfo({ icao }: { icao: string }) {
+  const key = `rumbo.aero.${icao}`;
+  const [data, setData] = useState<AeroData | null>(null);
+  const [state, setState] = useState<"loading" | "ok" | "offline">("loading");
+  const [now, setNow] = useState(0);
+  const [showNotams, setShowNotams] = useState(false);
+
+  const load = useCallback(async () => {
+    setState("loading");
+    try {
+      const r = await fetch(`/api/aero/${icao}`, { cache: "no-store" });
+      if (!r.ok) throw new Error(String(r.status));
+      const d = (await r.json()) as AeroData;
+      setData(d);
+      setState("ok");
+      if (!d.errors.length || d.metar || d.notams) saveJSON(key, d);
+    } catch {
+      setState("offline");
+    }
+    setNow(Date.now());
+  }, [icao, key]);
+
+  useEffect(() => {
+    setData(loadJSON<AeroData | null>(key, null)); // eslint-disable-line react-hooks/set-state-in-effect
+    setNow(Date.now());
+    load();
+  }, [key, load]);
+
+  const metar = data?.metar?.raw ? decodeMetar(data.metar.raw) : null;
+  const cat = (data?.metar?.cat as FlightCat | null) ?? metar?.cat ?? null;
+  const failed = (what: string) => data?.errors.some((e) => e.startsWith(what));
+
+  return (
+    <section>
+      <div className="mb-1.5 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Meteorología y NOTAM</h3>
+        <button onClick={load} disabled={state === "loading"} className="rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold text-accent disabled:opacity-60">
+          {state === "loading" ? "Consultando…" : "Actualizar"}
+        </button>
+      </div>
+      {state === "offline" && (
+        <p className="mb-2 text-xs text-warn">
+          Sin conexión con el servicio. {data ? `Mostrando la última consulta (${ago(data.fetchedAt, now)}).` : ""}
+        </p>
+      )}
+      {!data && state === "loading" && <p className="text-sm text-muted">Consultando METAR, TAF y NOTAM…</p>}
+      {data && (
+        <div className="space-y-2">
+          <div className="rounded-xl bg-surface-2 p-3">
+            <div className="mb-1.5 flex items-center gap-2">
+              <span className="text-xs font-semibold text-muted">METAR</span>
+              {cat && <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${CAT_STYLE[cat]}`}>{cat}</span>}
+              <span className="ml-auto text-[11px] text-muted">{data.metar ? `${fmtUtc(data.metar.time)} · ${ago(data.metar.time, now)}` : ""}</span>
+            </div>
+            {data.metar && metar ? (
+              <>
+                <dl className="mb-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                  {metar.wind && <Item k="Viento" v={metar.wind} />}
+                  {metar.vis && <Item k="Visibilidad" v={metar.vis} />}
+                  {metar.temp && <Item k="Temp / rocío" v={metar.temp} />}
+                  {metar.qnh && <Item k="QNH" v={metar.qnh} />}
+                  {metar.clouds.length > 0 && <Item k="Nubes" v={metar.clouds.join(", ")} wide />}
+                </dl>
+                <p className="font-mono text-xs break-words text-text/90">{data.metar.raw}</p>
+              </>
+            ) : (
+              <p className="text-sm text-muted">{failed("METAR") ? "No se pudo consultar el METAR." : "Este aeródromo no emite METAR (o no hay uno reciente)."}</p>
+            )}
+          </div>
+
+          <div className="rounded-xl bg-surface-2 p-3">
+            <div className="mb-1.5 flex items-center gap-2">
+              <span className="text-xs font-semibold text-muted">TAF</span>
+              <span className="ml-auto text-[11px] text-muted">{data.taf ? `emitido ${fmtUtc(data.taf.time)}` : ""}</span>
+            </div>
+            {data.taf ? (
+              <pre className="font-mono text-xs whitespace-pre-wrap text-text/90">{formatTaf(data.taf.raw)}</pre>
+            ) : (
+              <p className="text-sm text-muted">{failed("TAF") ? "No se pudo consultar el TAF." : "Este aeródromo no tiene TAF."}</p>
+            )}
+          </div>
+
+          <div className="rounded-xl bg-surface-2 p-3">
+            <button className="flex w-full items-center gap-2 text-left" onClick={() => setShowNotams(!showNotams)} aria-expanded={showNotams}>
+              <span className="text-xs font-semibold text-muted">NOTAM</span>
+              {data.notams && (
+                <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${data.notams.length ? "bg-warn/20 text-warn" : "bg-good/20 text-good"}`}>
+                  {data.notams.length ? `${data.notams.length} vigentes` : "Ninguno"}
+                </span>
+              )}
+              {data.notams && data.notams.length > 0 && <span className="ml-auto text-xs text-accent">{showNotams ? "Ocultar ▴" : "Ver ▾"}</span>}
+            </button>
+            {!data.notams && <p className="mt-1 text-sm text-muted">No se pudieron consultar los NOTAM. Revisa la DGAC antes de volar.</p>}
+            {showNotams && data.notams && (
+              <ul className="mt-2 space-y-2">
+                {data.notams.map((n, i) => (
+                  <li key={`${n.id}-${i}`} className="rounded-lg bg-surface p-2">
+                    <div className="mb-1 flex flex-wrap gap-x-2 text-[11px] text-muted">
+                      <span className="font-mono font-semibold text-text">{n.id}</span>
+                      {(n.start || n.end) && <span>{n.start ?? "?"} → {n.end ?? "?"}</span>}
+                    </div>
+                    <p className="font-mono text-xs break-words whitespace-pre-wrap">
+                      {n.text.split(/(\bCLSD\b|\bCLOSED\b|\bU\/S\b|\bCERRAD[OA]\b)/).map((part, j) =>
+                        j % 2 ? <mark key={j} className="rounded bg-bad/25 px-0.5 text-bad">{part}</mark> : part)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <p className="text-[11px] text-muted">
+            METAR y TAF: NOAA Aviation Weather Center. NOTAM: FAA NOTAM Search. Información de apoyo: confirma con la DGAC antes de volar.
+            {data.fetchedAt && ` Consultado ${ago(data.fetchedAt, now)}.`}
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Item({ k, v, wide }: { k: string; v: string; wide?: boolean }) {
+  return (
+    <div className={wide ? "col-span-2" : ""}>
+      <dt className="text-[10px] tracking-wider text-muted uppercase">{k}</dt>
+      <dd className="font-medium">{v}</dd>
+    </div>
+  );
+}

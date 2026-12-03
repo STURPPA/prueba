@@ -10,6 +10,7 @@ import { AirportInfo, AirportTitle } from "./airport-details";
 import { DirectToPanel, NearestPanel, RoutePanel, toWaypoint } from "./panels";
 import { RouteEditor } from "./route-editor";
 import { AipCharts } from "./aip-charts";
+import { AeroInfo } from "./aero-info";
 import { LayersPanel } from "./layers-panel";
 import type { OverlayProps } from "@/lib/kml";
 import { decodeRoute } from "@/lib/route-share";
@@ -188,7 +189,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
           )}
           {panel.point && <p className="mb-3 font-mono text-xs text-muted">{formatCoord(panel.point)}</p>}
           {/^SC[A-Z]{2}\b/.test(panel.props.name) && (
-            <div className="mb-4"><AipCharts icao={panel.props.name.slice(0, 4)} /></div>
+            <div className="mb-4 space-y-4"><AeroInfo icao={panel.props.name.slice(0, 4)} /><AipCharts icao={panel.props.name.slice(0, 4)} /></div>
           )}
           <FeatureDescription text={panel.props.desc} />
         </Sheet>

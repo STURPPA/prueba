@@ -5,6 +5,7 @@ import { TYPE_LABEL } from "@/lib/airports";
 import { bearingDeg, distanceNm, fmt3, formatCoord } from "@/lib/geo";
 import { useNav } from "./nav-provider";
 import { AipCharts } from "./aip-charts";
+import { AeroInfo } from "./aero-info";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -57,6 +58,7 @@ export function AirportInfo({ a }: { a: Airport }) {
           </ul>
         </section>
       )}
+      {/^[A-Z]{4}$/.test(a.ident) && <AeroInfo icao={a.ident} />}
       <AipCharts icao={a.ident} />
       <p className="text-xs text-muted">Datos de OurAirports. Verifica siempre con la publicación oficial (AIP) antes de volar.</p>
     </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AIP_TYPE_LABEL, dgacLinks, loadAipIndex, loadAipProcs, procNote, procShortName,
+  AIP_TYPE_LABEL, dgacLinks, loadAipChartFixes, loadAipIndex, loadAipProcs, procNote, procShortName, type AipPoint,
   type AipAerodrome, type AipChart, type AipChartType, type AipProc,
 } from "@/lib/aip";
 import { loadAirports, toWaypoint, type Airport } from "@/lib/airports";
@@ -25,13 +25,15 @@ export function useAipAerodrome(icao: string | undefined) {
 function useAipProcs(icao: string) {
   const [procs, setProcs] = useState<AipProc[]>([]);
   const [airport, setAirport] = useState<Airport | null>(null);
+  const [fixes, setFixes] = useState<Record<string, AipPoint[]>>({});
   useEffect(() => {
     let alive = true;
     loadAipProcs().then((all) => alive && setProcs(all[icao] ?? [])).catch(() => {});
+    loadAipChartFixes().then((all) => alive && setFixes(all[icao] ?? {})).catch(() => {});
     loadAirports().then((l) => alive && setAirport(l.find((a) => a.ident === icao) ?? null)).catch(() => {});
     return () => { alive = false; };
   }, [icao]);
-  return { procs, airport };
+  return { procs, airport, fixes };
 }
 
 /** La carta a la que pertenece un procedimiento: «SID 5» casa con «SID 5» o «SID 5 RWY 17». */
@@ -83,7 +85,7 @@ function buildRoute(p: AipProc, airport: Airport | null, route: Wp[], mode: "rep
 /** Cartas del AIP de Chile para un aeródromo, agrupadas por tipo, con visor a pantalla completa. */
 export function AipCharts({ icao }: { icao: string }) {
   const ad = useAipAerodrome(icao);
-  const { procs, airport } = useAipProcs(icao);
+  const { procs, airport, fixes } = useAipProcs(icao);
   const isChile = /^SC[A-Z]{2}$/.test(icao);
   const available = useMemo(() => TYPE_ORDER.filter((t) => ad?.charts.some((c) => c.type === t)), [ad]);
   const [type, setType] = useState<AipChartType | null>(null);
@@ -105,7 +107,8 @@ export function AipCharts({ icao }: { icao: string }) {
   return (
     <section>
       <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">AIP Chile</h3>
-      <div className="mb-2 flex flex-wrap gap-1.5">
+      <div className="mb-2 flex flex-wrap items-center gap-1.5">
+        <span className="text-xs text-muted">Fuente oficial DGAC:</span>
         {dgacLinks(icao).map((l) => (
           <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer"
             className="rounded-lg bg-surface-2 px-2.5 py-1.5 text-xs font-semibold text-accent">{l.label} ↗</a>
@@ -133,6 +136,7 @@ export function AipCharts({ icao }: { icao: string }) {
                     <span className="shrink-0 text-xs text-muted">{c.pages.length > 1 ? `${c.pages.length} págs.` : "Ver carta"} ›</span>
                   </button>
                   {mine.length > 0 && <ProcList procs={mine} airport={airport} />}
+                  {mine.length === 0 && fixes[c.label] && <ChartFixes fixes={fixes[c.label]} />}
                 </li>
               );
             })}
@@ -148,9 +152,8 @@ export function AipCharts({ icao }: { icao: string }) {
           </ul>
           {current && ["SID", "STAR", "IAC"].includes(current) && (
             <p className="mt-1.5 text-[11px] text-muted">
-              {procs.some((p) => p.type === current)
-                ? "Toca un procedimiento para cargar sus puntos con altitudes y velocidades. Los arcos (RF) se dibujan como tramos rectos: vuela siempre según la carta."
-                : "Este aeródromo no publica tablas de codificación para estos procedimientos; solo está la carta."}
+              Toca un procedimiento (morado) para cargar todos sus puntos con altitudes y velocidades; los arcos (RF) se dibujan rectos.
+              Las cartas convencionales (VOR, ILS) no traen tabla de puntos: de ellas se listan los fijos con nombre para que los sumes a la ruta en el orden de la carta.
             </p>
           )}
           <button onClick={saveOffline} disabled={offline !== "idle"}
@@ -162,6 +165,25 @@ export function AipCharts({ icao }: { icao: string }) {
       )}
       {open && <ChartViewer chart={open} icao={icao} onClose={() => setOpen(null)} />}
     </section>
+  );
+}
+
+/** Fijos con nombre de una carta convencional: cada uno se puede añadir a la ruta. */
+function ChartFixes({ fixes }: { fixes: AipPoint[] }) {
+  const { addToRoute } = useNav();
+  const [added, setAdded] = useState<string[]>([]);
+  return (
+    <div className="px-3 pb-2.5">
+      <p className="mb-1 text-[11px] text-muted">Convencional · fijos de la carta (toca para añadir a la ruta):</p>
+      <div className="flex flex-wrap gap-1.5">
+        {fixes.map(([id, lat, lon]) => (
+          <button key={id} onClick={() => { addToRoute({ lat, lon, ident: id, name: id }); setAdded((a) => [...a, id]); }}
+            className={`rounded-md px-2 py-1 font-mono text-xs font-semibold ${added.includes(id) ? "bg-good/20 text-good" : "bg-surface text-text"}`}>
+            {added.includes(id) ? "✓ " : "+ "}{id}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

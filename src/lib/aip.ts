@@ -92,3 +92,19 @@ export const procNote = (p: AipProcPoint) => [p.role, p.note].filter(Boolean).jo
 
 /** Etiqueta corta de un procedimiento sin el prefijo de la carta. */
 export const procShortName = (p: AipProc) => p.name.startsWith(p.chart) ? p.name.slice(p.chart.length).trim() || p.name : p.name;
+
+/** Fijos con nombre de las cartas convencionales (sin tabla de codificación): OACI → carta → puntos. */
+let fixesCache: Promise<Record<string, Record<string, AipPoint[]>>> | null = null;
+
+export function loadAipChartFixes(): Promise<Record<string, Record<string, AipPoint[]>>> {
+  fixesCache ??= fetch("/data/aip-chart-fixes.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP fixes: ${r.status}`);
+      return r.json() as Promise<Record<string, Record<string, AipPoint[]>>>;
+    })
+    .catch((e) => {
+      fixesCache = null;
+      throw e;
+    });
+  return fixesCache;
+}
