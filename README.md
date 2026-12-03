@@ -60,6 +60,14 @@ Las imágenes de `public/aip/` y el índice `public/data/aip-index.json` se gene
 
 Los procedimientos (`public/data/aip-procs.json`) y los puntos (`public/data/aip-points.json`) salen del texto de los PDF: las listas «LISTA DE COORDENADAS» y las tablas de codificación de cada SID, STAR e IAC. Los procedimientos convencionales (VOR, ILS) no tienen tabla: de esas cartas se listan los fijos con nombre (`public/data/aip-chart-fixes.json`) para añadirlos a mano. Los tramos en arco (RF) se dibujan como rectas.
 
+## Microsoft Flight Simulator 2020
+
+- `puente-msfs/` es un programa chico para el PC del simulador (Node.js + [node-simconnect](https://github.com/EvenAR/node-simconnect)). Lee por SimConnect latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical e IAS 4 veces por segundo y los envía por WebSocket en `ws://<PC>:8765/sim`.
+- En el mismo PC, Rumbo se conecta a `ws://localhost:8765/sim` (Perfil → «Microsoft Flight Simulator»). En el celular, el puente sirve Rumbo en `http://<IP del PC>:8765/simulador` (hace de intermediario con la dirección de Vercel), porque una página https no puede abrir un WebSocket sin cifrar a otro equipo de la red.
+- `iniciar.bat --simular` manda un avión de prueba sin el simulador.
+- Ruta → «Plan para Flight Simulator (.PLN)» exporta la ruta (con los puntos de SID, STAR e IAC como puntos de usuario) para cargarla en el planificador del simulador.
+- Perfil ofrece `public/puente-msfs.zip`; regenerarlo con `npm run puente:zip` al cambiar el puente.
+
 ## Sin conexión
 
 - `src/lib/offline.ts` descarga con la Cache API en cachés `rumbo-offline-*` (una por mapa, más `app`, `charts` y `base` para estilos y fuentes). Los metadatos van en `localStorage` (`rumbo.offline`).

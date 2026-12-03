@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useNav } from "./nav-provider";
+import { simBridgeUrl, useNav } from "./nav-provider";
 import { OfflinePanel, useOfflinePacks, useOnline } from "./offline-panel";
 import { formatBytes } from "@/lib/offline";
 
@@ -35,7 +35,38 @@ export function ProfileSettings() {
         </label>
         <div className="flex items-center justify-between px-4 py-3 text-sm">
           <span>Estado del GPS</span>
-          <span className="text-muted">{({ off: "Apagado", searching: "Buscando", ok: "Activo", denied: "Sin permiso", error: "No disponible", demo: "Simulado" } as const)[status]}</span>
+          <span className="text-muted">{({ off: "Apagado", searching: "Buscando", ok: "Activo", denied: "Sin permiso", error: "No disponible", demo: "Simulado", sim: "Flight Simulator", simwait: "Esperando el simulador" } as const)[status]}</span>
+        </div>
+      </section>
+
+      <section className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
+        <label className="flex items-center justify-between gap-4 px-4 py-3">
+          <span>
+            <span className="block font-medium">Microsoft Flight Simulator</span>
+            <span className="block text-xs text-muted">Usa la posición, altitud, rumbo y velocidad del avión del simulador en vez del GPS. Necesita el puente abierto en el PC del simulador.</span>
+          </span>
+          <input type="checkbox" className="size-5 shrink-0 accent-[var(--color-accent)]" checked={settings.sim}
+            onChange={(e) => updateSettings({ sim: e.target.checked, demo: e.target.checked ? false : settings.demo })} />
+        </label>
+        {settings.sim && (
+          <div className="space-y-2 px-4 py-3 text-sm">
+            <label className="block">
+              <span className="text-xs text-muted">Dirección del PC del simulador (vacío = automático)</span>
+              <input value={settings.simUrl} onChange={(e) => updateSettings({ simUrl: e.target.value })} placeholder="automático"
+                inputMode="url" autoCapitalize="off" autoCorrect="off"
+                className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 outline-none focus:border-accent" />
+            </label>
+            <p className="text-xs text-muted">Conectando a <span className="font-mono">{simBridgeUrl(settings.simUrl)}</span></p>
+            {settings.simUrl.trim() && !/localhost|127\.0\.0\.1/.test(settings.simUrl) && typeof location !== "undefined" && location.protocol === "https:" && (
+              <p className="text-xs text-warn">El navegador no deja que una página segura (https) se conecte a otro equipo de la wifi. En el celular, abre la dirección que muestra el puente (…:8765/simulador).</p>
+            )}
+          </div>
+        )}
+        <div className="space-y-1 px-4 py-3 text-xs text-muted">
+          <p><a href="/puente-msfs.zip" download className="font-semibold text-accent">Descargar el puente para el PC (.zip)</a></p>
+          <p>1. Instala Node.js (versión LTS) desde nodejs.org. 2. Descomprime el .zip y abre <b>iniciar.bat</b>. 3. Abre el simulador y entra a un vuelo.</p>
+          <p>En el mismo PC, activa esta opción y listo. En el celular, abre la dirección que muestra el puente (por ejemplo http://192.168.1.20:8765/simulador), con el celular en la misma wifi.</p>
+          <p>Para cargar tu ruta en el simulador: Ruta → «Plan para Flight Simulator (.PLN)» y ábrelo en el planificador del simulador (Cargar/Load).</p>
         </div>
       </section>
 

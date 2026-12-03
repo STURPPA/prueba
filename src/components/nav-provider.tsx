@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
 
-export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo";
+export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait";
 
 export type Fix = LatLon & {
   altFt: number | null;
@@ -12,6 +12,9 @@ export type Fix = LatLon & {
   trk: number | null;
   accuracyM: number | null;
   time: number;
+  /** Solo con Flight Simulator: velocidad vertical y velocidad indicada. */
+  vsFpm?: number;
+  iasKt?: number;
 };
 
 export type Waypoint = LatLon & {
@@ -59,6 +62,10 @@ export type Settings = {
   showAipPoints: boolean;
   /** "ruta": solo las zonas que cruza la ruta o el Direct-To; "todas": todas las zonas. */
   zoneMode: "ruta" | "todas";
+  /** Tomar la posición de Microsoft Flight Simulator (puente en el PC) en vez del GPS. */
+  sim: boolean;
+  /** Dirección del puente; vacía = automática. */
+  simUrl: string;
 };
 
 type NavState = {
@@ -94,7 +101,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta" };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -114,7 +121,10 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setTarget(loadJSON("rumbo.target", null));
     setRoute(loadJSON("rumbo.route", []));
     setFlights(loadJSON("rumbo.flights", []));
-    setSettings({ ...DEFAULT_SETTINGS, ...loadJSON("rumbo.settings", {}) });
+    const saved = { ...DEFAULT_SETTINGS, ...loadJSON<Partial<Settings>>("rumbo.settings", {}) };
+    // Abierto desde el puente del simulador (…/?sim=1): activar Flight Simulator.
+    if (new URLSearchParams(location.search).get("sim") === "1") Object.assign(saved, { sim: true, demo: false });
+    setSettings(saved);
     const rec = loadJSON<{ start: number; points: TrackPoint[] } | null>("rumbo.recording", null);
     if (rec) {
       setRecording(rec.points);
@@ -165,7 +175,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   // GPS real del navegador.
   useEffect(() => {
-    if (!hydrated || settings.demo) return;
+    if (!hydrated || settings.demo || settings.sim) return;
     if (!("geolocation" in navigator)) {
       setStatus("error"); // eslint-disable-line react-hooks/set-state-in-effect
       return;
@@ -189,13 +199,43 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, [hydrated, settings.demo, acceptFix]);
+  }, [hydrated, settings.demo, settings.sim, acceptFix]);
+
+  // Microsoft Flight Simulator: datos del puente por WebSocket, con reconexión.
+  useEffect(() => {
+    if (!hydrated || !settings.sim) return;
+    setStatus("simwait"); // eslint-disable-line react-hooks/set-state-in-effect
+    let ws: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let stale: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    const url = simBridgeUrl(settings.simUrl);
+    const connect = () => {
+      try { ws = new WebSocket(url); } catch { retry = setTimeout(connect, 3000); return; }
+      ws.onmessage = (e) => {
+        try {
+          const d = JSON.parse(String(e.data)) as { lat: number; lon: number; altFt: number; gsKt: number; trk: number; vsFpm?: number; iasKt?: number };
+          if (!Number.isFinite(d.lat) || !Number.isFinite(d.lon)) return;
+          acceptFix({ lat: d.lat, lon: d.lon, altFt: d.altFt, gsKt: d.gsKt, trk: norm360(d.trk), accuracyM: null, time: Date.now(), vsFpm: d.vsFpm, iasKt: d.iasKt });
+          setStatus("sim");
+          clearTimeout(stale);
+          stale = setTimeout(() => setStatus("simwait"), 5000);
+        } catch { /* mensaje inválido */ }
+      };
+      ws.onclose = () => {
+        setStatus("simwait");
+        if (!closed) retry = setTimeout(connect, 3000);
+      };
+    };
+    connect();
+    return () => { closed = true; clearTimeout(retry); clearTimeout(stale); ws?.close(); };
+  }, [hydrated, settings.sim, settings.simUrl, acceptFix]);
 
   // Modo demo: un avión simulado a 105 kt que vira hacia el objetivo activo.
   const targetRef = useRef(target);
   useEffect(() => { targetRef.current = target; }, [target]);
   useEffect(() => {
-    if (!hydrated || !settings.demo) return;
+    if (!hydrated || !settings.demo || settings.sim) return;
     setStatus("demo"); // eslint-disable-line react-hooks/set-state-in-effect
     const start = lastFix.current ?? DEFAULT_POSITION;
     let pos: LatLon = { lat: start.lat, lon: start.lon };
@@ -215,7 +255,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
       acceptFix({ ...pos, altFt: alt, gsKt: gs, trk, accuracyM: 5, time: Date.now() });
     }, tick);
     return () => clearInterval(t);
-  }, [hydrated, settings.demo, acceptFix]);
+  }, [hydrated, settings.demo, settings.sim, acceptFix]);
 
   const directTo = useCallback((wp: Omit<Waypoint, "id"> | null) => {
     setTarget(wp ? { ...wp, id: uid() } : null);
@@ -309,3 +349,14 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 }
 
 const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
+
+/** Dirección del puente de Flight Simulator: la escrita, la del propio puente si la app se abrió desde él, o este PC. */
+export function simBridgeUrl(custom: string): string {
+  const c = custom.trim();
+  if (c) {
+    const host = c.replace(/^(wss?|https?):\/\//, "").replace(/\/.*$/, "");
+    return `ws://${host.includes(":") ? host : `${host}:8765`}/sim`;
+  }
+  if (location.protocol === "http:" && location.port === "8765") return `ws://${location.host}/sim`;
+  return "ws://localhost:8765/sim";
+}

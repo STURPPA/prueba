@@ -11,6 +11,8 @@ const STATUS: Record<GpsStatus, { label: string; color: string }> = {
   denied: { label: "Sin permiso", color: "bg-bad" },
   error: { label: "Sin GPS", color: "bg-bad" },
   demo: { label: "Demo", color: "bg-accent" },
+  sim: { label: "MSFS", color: "bg-good" },
+  simwait: { label: "Esperando MSFS", color: "bg-warn animate-pulse" },
 };
 
 function Cell({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
