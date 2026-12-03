@@ -43,6 +43,8 @@ export type Settings = {
   terrain3d: boolean;
   /** Velocidad verdadera planificada, en nudos, para calcular tiempos de ruta. */
   plannedTas: number;
+  /** Altitud de crucero planificada, en pies, para el viento en ruta. */
+  plannedAltFt: number;
   /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
   hiddenLayers: string[];
   /** Mostrar los puntos significativos del AIP de Chile en el mapa. */
@@ -84,7 +86,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, hiddenLayers: [], showAipPoints: false, zoneMode: "ruta" };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, zoneMode: "ruta" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

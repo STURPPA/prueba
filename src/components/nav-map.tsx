@@ -18,6 +18,7 @@ export type NavMapHandle = {
   zoomOut: () => void;
   flyTo: (p: LatLon, zoom?: number) => void;
   fitTo: (pts: LatLon[]) => void;
+  getCenter: () => LatLon | null;
 };
 
 type Props = {
@@ -66,6 +67,10 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     fitTo: (pts) => {
       const map = mapRef.current;
       if (map) fitPoints(map, pts, ready.current);
+    },
+    getCenter: () => {
+      const c = mapRef.current?.getCenter();
+      return c ? { lat: c.lat, lon: c.lng } : null;
     },
     flyTo: (p, zoom) => mapRef.current?.flyTo({ center: [p.lon, p.lat], zoom: zoom ?? Math.max(mapRef.current.getZoom(), 10) }),
   }));

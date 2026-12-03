@@ -6,6 +6,7 @@ import { searchAirports, toWaypoint } from "@/lib/airports";
 import { bearingDeg, distanceNm, fmt3 } from "@/lib/geo";
 import { routeShareUrl } from "@/lib/route-share";
 import { loadAipPoints, searchAipPoints, type AipPoint } from "@/lib/aip";
+import type { WindsResponse } from "@/app/api/winds/route";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
 import { useRouteZones } from "./overlays-provider";
@@ -37,6 +38,21 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
     return { dist: distanceNm(prev, w), course: bearingDeg(prev, w) };
   });
   const total = legs.reduce((s, l) => s + (l?.dist ?? 0), 0);
+  const wind = useRouteWinds(route, settings.plannedAltFt || 4500);
+  // Triángulo de velocidades por tramo: corrección de deriva, rumbo a mantener y velocidad sobre tierra.
+  const windLegs = legs.map((l, i) => {
+    const w = wind.data?.winds[i - 1];
+    if (!l || !w) return null;
+    const rel = ((w.dir - l.course) * Math.PI) / 180;
+    const x = (w.kt * Math.sin(rel)) / tas;
+    if (Math.abs(x) >= 1) return { w, hdg: null, gs: null };
+    const wca = Math.asin(x);
+    const gs = tas * Math.cos(wca) - w.kt * Math.cos(rel);
+    return { w, hdg: (l.course + (wca * 180) / Math.PI + 360) % 360, gs: gs > 0 ? gs : null };
+  });
+  const windTime = wind.data && windLegs.every((x, i) => i === 0 || x?.gs)
+    ? legs.reduce((s, l, i) => s + (l ? l.dist / windLegs[i]!.gs! : 0), 0)
+    : null;
   const activeIdx = target ? route.findIndex((w) => w.id === target.id) : -1;
 
   return (
@@ -79,7 +95,7 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
         <>
           <div className="grid grid-cols-3 gap-2 text-center">
             <Total label="Distancia" value={`${total.toFixed(1)} nm`} />
-            <Total label={`Tiempo a ${tas} kt`} value={fmtTime(total / tas)} />
+            <Total label={windTime != null ? "Tiempo con viento" : `Tiempo a ${tas} kt`} value={fmtTime(windTime ?? total / tas)} />
             <label className="rounded-xl bg-surface-2 px-2 py-1.5">
               <span className="block text-[10px] tracking-wider text-muted uppercase">TAS (kt)</span>
               <input type="number" min={30} max={400} value={tas}
@@ -92,10 +108,16 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
             {route.map((w, i) => (
               <li key={w.id}>
                 {legs[i] && (
-                  <div className="flex items-center gap-3 bg-surface/60 px-3 py-1 pl-12 font-mono text-xs text-muted">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-surface/60 px-3 py-1 pl-12 font-mono text-xs text-muted">
                     <span>↓ {fmt3(legs[i]!.course)}°T</span>
                     <span>{legs[i]!.dist.toFixed(1)} nm</span>
-                    <span>{fmtTime(legs[i]!.dist / tas)}</span>
+                    <span>{fmtTime(legs[i]!.dist / (windLegs[i]?.gs ?? tas))}</span>
+                    {windLegs[i] && (
+                      <span className="w-full text-accent" title="Viento, rumbo a mantener y velocidad sobre tierra">
+                        {fmt3(windLegs[i]!.w.dir)}°/{windLegs[i]!.w.kt} kt
+                        {windLegs[i]!.hdg != null ? ` · HDG ${fmt3(windLegs[i]!.hdg!)}°T · GS ${Math.round(windLegs[i]!.gs!)}` : " · viento > TAS"}
+                      </span>
+                    )}
                   </div>
                 )}
                 <div className={`flex items-center gap-2 px-3 py-2 ${i === activeIdx ? "bg-route/15" : ""}`}>
@@ -121,12 +143,84 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
             <Button variant="ghost" onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>
             <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
           </div>
+          <WindPanel wind={wind} />
           <RouteZonesList />
           <p className="text-xs text-muted">Rumbos verdaderos (°T), sin viento. Al navegar, al llegar a 1 nm de un punto pasa al siguiente.</p>
         </>
       )}
       {sharing && <ShareRoute onClose={() => setSharing(false)} />}
     </div>
+  );
+}
+
+type WindState = {
+  data: WindsResponse | null;
+  loading: boolean;
+  error: string | null;
+  hour: number;
+  setHour: (h: number) => void;
+  load: () => void;
+};
+
+/** Viento pronosticado en el punto medio de cada tramo, a la altitud planificada. Se pide solo al tocar el botón. */
+function useRouteWinds(route: { lat: number; lon: number; id: string }[], altFt: number): WindState {
+  const [data, setData] = useState<WindsResponse | null>(null);
+  const [forKey, setForKey] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [hour, setHour] = useState(0);
+  const key = `${route.map((w) => w.id).join(",")}|${altFt}|${hour}`;
+  const load = async () => {
+    if (route.length < 2) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const points = route.slice(1).map((w, i) => ({ lat: (route[i].lat + w.lat) / 2, lon: (route[i].lon + w.lon) / 2 }));
+      const r = await fetch("/api/winds", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points, altFt, hour }) });
+      const j = (await r.json()) as WindsResponse;
+      if (!r.ok || j.error) throw new Error(j.error ?? String(r.status));
+      setData(j);
+      setForKey(key);
+    } catch {
+      setError("No se pudo obtener el pronóstico de viento (¿sin conexión?).");
+    } finally {
+      setLoading(false);
+    }
+  };
+  // Si cambia la ruta, la altitud o la hora, el viento calculado deja de valer.
+  return { data: forKey === key ? data : null, loading, error, hour, setHour, load };
+}
+
+function WindPanel({ wind }: { wind: WindState }) {
+  const { settings, updateSettings } = useNav();
+  return (
+    <section className="rounded-xl bg-surface-2 p-3">
+      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Viento en ruta</h3>
+      <div className="mb-2 grid grid-cols-2 gap-2">
+        <label className="rounded-lg bg-surface px-2 py-1.5">
+          <span className="block text-[10px] tracking-wider text-muted uppercase">Altitud (ft)</span>
+          <input type="number" min={500} max={25000} step={500} value={settings.plannedAltFt || 4500}
+            onChange={(e) => updateSettings({ plannedAltFt: Math.max(0, Number(e.target.value) || 0) })}
+            className="w-full bg-transparent font-mono font-semibold outline-none" />
+        </label>
+        <label className="rounded-lg bg-surface px-2 py-1.5">
+          <span className="block text-[10px] tracking-wider text-muted uppercase">Salida</span>
+          <select value={wind.hour} onChange={(e) => wind.setHour(Number(e.target.value))} className="w-full bg-transparent font-semibold outline-none">
+            {[0, 1, 2, 3, 6, 12, 24].map((h) => <option key={h} value={h} className="bg-surface">{h === 0 ? "Ahora" : `En ${h} h`}</option>)}
+          </select>
+        </label>
+      </div>
+      <Button onClick={wind.load} disabled={wind.loading} className="w-full">
+        {wind.loading ? "Consultando pronóstico…" : wind.data ? "Actualizar viento" : "Calcular con viento pronosticado"}
+      </Button>
+      {wind.error && <p className="mt-2 text-xs text-warn">{wind.error}</p>}
+      {wind.data && (
+        <p className="mt-2 text-[11px] text-muted">
+          Viento a {settings.plannedAltFt} ft{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo verdadero a mantener; GS = velocidad sobre tierra.
+          Fuente: {wind.data.source}.
+        </p>
+      )}
+    </section>
   );
 }
 

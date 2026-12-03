@@ -15,12 +15,13 @@ import { LayersPanel } from "./layers-panel";
 import type { OverlayProps } from "@/lib/kml";
 import { decodeRoute } from "@/lib/route-share";
 import type { Waypoint } from "./nav-provider";
-import { formatCoord, type LatLon } from "@/lib/geo";
+import { DEFAULT_POSITION, formatCoord, type LatLon } from "@/lib/geo";
 import { loadAirports, type Airport } from "@/lib/airports";
 import {
-  IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop,
+  IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop, IconWind,
 } from "./icons";
 
+const WindyPanel = dynamic(() => import("./windy-panel").then((m) => m.WindyPanel), { ssr: false });
 const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: false });
 
 type Panel =
@@ -29,6 +30,7 @@ type Panel =
   | { kind: "import"; wps: Omit<Waypoint, "id">[] }
   | { kind: "feature"; props: OverlayProps; point: LatLon | null }
   | { kind: "direct" | "nearest" | "route" | "layers" }
+  | { kind: "windy"; center: LatLon }
   | null;
 
 export function MapScreen({ visible }: { visible: boolean }) {
@@ -118,6 +120,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
               <span className="text-[12px] font-bold">3D</span>
             </MapButton>
             <MapButton label="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={20} height={20} /></MapButton>
+            <MapButton label="Windy" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={20} height={20} /></MapButton>
             <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={20} height={20} /></MapButton>
             <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={20} height={20} /></MapButton>
             <MapButton label="Centrar en el avión" active={follow} disabled={!fix}
@@ -212,6 +215,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} />}
       {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}
+      {panel?.kind === "windy" && <WindyPanel center={panel.center} onClose={() => setPanel(null)} />}
 
       {!fix && visible && (nav.status === "denied" || nav.status === "error") && !panel && !gpsHintClosed && (
         <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl md:left-auto md:w-96 border border-line bg-surface/95 p-3 text-sm">
