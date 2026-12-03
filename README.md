@@ -14,6 +14,7 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 - **Planificar en el computador**: en pantallas grandes el mapa tiene un panel lateral para armar la ruta, con rumbo, distancia y tiempo de cada tramo a la TAS planificada.
 - **Enviar la ruta al celular** con un enlace o código QR; al abrirlo, el teléfono pregunta si guardar la ruta (queda disponible sin conexión).
 - **Capas de Google Earth (KML/KMZ)**: incluye «Aeródromos @finalcorto» (zonas peligrosas, restringidas y prohibidas, ATZ, puntos visuales, radioayudas y aeródromos de Chile), con cada carpeta activable en Capas. Por defecto las zonas aparecen solas cuando la ruta o el Direct-To pasa por ellas (o a menos de 1 nm), y el panel de ruta lista las zonas cruzadas; en Capas se puede elegir «Todas las zonas». Puedes importar tus propios .kml o .kmz desde Capas; se guardan en el dispositivo.
+- **Cartas del AIP Chile** (DGAC, Vol. I AMDT 68 y Vol. II AMDT 104): al abrir un aeródromo chileno se ven sus VAC, planos, aproximaciones (IAC), SID, STAR y AD 2, con visor con zoom, enlaces a METAR/TAF/NOTAM y opción de guardarlas para usar sin conexión. 55 aeródromos y helipuertos, 990 páginas en `public/aip/`.
 - **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
 - **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra. Sin posición previa, la app parte en Tobalaba (SCTB), Santiago.
 - Funciona sin conexión para la app y los datos de aeródromos (service worker). Si el mapa base no carga, se siguen viendo aeródromos, ruta y avión.
@@ -47,6 +48,10 @@ npm run data:airports -- <carpeta>
 Capa «Aeródromos @finalcorto»: mapa de Google My Maps de @finalcorto (`public/data/capas/finalcorto.kmz`).
 
 Mapas: OpenFreeMap / OpenStreetMap, OpenTopoMap y Esri World Imagery, con sus atribuciones.
+
+## Cartas AIP
+
+Las imágenes de `public/aip/` y el índice `public/data/aip-index.json` se generaron desde los PDF del AIP con `pdftotext` y `pdftoppm` (180 ppp, WebP). Al publicarse una nueva enmienda hay que regenerarlas.
 
 ## Estructura
 

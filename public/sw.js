@@ -1,5 +1,5 @@
 // Service worker de Rumbo: la app y los datos de aeródromos funcionan sin conexión.
-const VERSION = "rumbo-v1";
+const VERSION = "rumbo-v2";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const SHELL = ["/", "/explorar", "/vuelo", "/comunidad", "/perfil", "/data/airports.json"];
@@ -23,7 +23,7 @@ self.addEventListener("fetch", (e) => {
   if (url.origin !== self.location.origin) return;
 
   // Recursos con hash de compilación y datos: primero caché.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/data/") || url.pathname.startsWith("/icon")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/data/") || url.pathname.startsWith("/aip/") || url.pathname.startsWith("/icon")) {
     e.respondWith(
       caches.match(req).then((hit) => hit || fetch(req).then((res) => {
         if (res.ok) { const copy = res.clone(); caches.open(STATIC).then((c) => c.put(req, copy)); }
