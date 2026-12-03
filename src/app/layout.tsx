@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { NavProvider } from "@/components/nav-provider";
+import { OverlaysProvider } from "@/components/overlays-provider";
 import { ServiceWorker } from "@/components/service-worker";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -27,7 +28,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="es" className={`${inter.variable} ${mono.variable} h-full antialiased`}>
       <body className="h-full overflow-hidden font-sans">
-        <NavProvider>{children}</NavProvider>
+        <NavProvider>
+          <OverlaysProvider>{children}</OverlaysProvider>
+        </NavProvider>
         <ServiceWorker />
       </body>
     </html>

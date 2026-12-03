@@ -4,14 +4,15 @@ import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import type { NavMapHandle } from "./nav-map";
 import { InstrumentBar } from "./instrument-bar";
-import { useNav, type MapStyleId } from "./nav-provider";
+import { useNav } from "./nav-provider";
 import { Button, Sheet } from "./sheet";
 import { AirportInfo, AirportTitle } from "./airport-details";
 import { DirectToPanel, NearestPanel, RoutePanel, toWaypoint } from "./panels";
 import { RouteEditor } from "./route-editor";
+import { LayersPanel } from "./layers-panel";
+import type { OverlayProps } from "@/lib/kml";
 import { decodeRoute } from "@/lib/route-share";
 import type { Waypoint } from "./nav-provider";
-import { MAP_STYLES } from "@/lib/map-styles";
 import { formatCoord, type LatLon } from "@/lib/geo";
 import { loadAirports, type Airport } from "@/lib/airports";
 import {
@@ -24,6 +25,7 @@ type Panel =
   | { kind: "airport"; airport: Airport }
   | { kind: "point"; point: LatLon }
   | { kind: "import"; wps: Omit<Waypoint, "id">[] }
+  | { kind: "feature"; props: OverlayProps; point: LatLon | null }
   | { kind: "direct" | "nearest" | "route" | "layers" }
   | null;
 
@@ -90,6 +92,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         onUserPan={() => setFollow(false)}
         onSelectAirport={(a) => setPanel({ kind: "airport", airport: a })}
         onSelectPoint={(p) => setPanel({ kind: "point", point: p })}
+        onSelectFeature={(f) => setPanel({ kind: "feature", ...f })}
       />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col">
@@ -156,6 +159,31 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </Sheet>
       )}
 
+      {panel?.kind === "feature" && (
+        <Sheet title={
+          <div className="min-w-0">
+            <h2 className="truncate text-lg font-semibold">{panel.props.name || "Sin nombre"}</h2>
+            <p className="flex items-center gap-1.5 truncate text-xs text-muted">
+              <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: panel.props.color }} />
+              {panel.props.folder}
+            </p>
+          </div>
+        } onClose={() => setPanel(null)}>
+          {panel.point && (
+            <div className="mb-4 grid grid-cols-2 gap-2">
+              <Button variant="route" onClick={() => { directTo({ ...panel.point!, name: panel.props.name || "Punto" }); setPanel(null); setFollow(true); }}>
+                <IconDirect width={18} height={18} /> Direct-To
+              </Button>
+              <Button onClick={() => { addToRoute({ ...panel.point!, name: panel.props.name || `WP${nav.route.length + 1}` }); setPanel(null); }}>
+                <IconRoute width={18} height={18} /> Añadir a ruta
+              </Button>
+            </div>
+          )}
+          {panel.point && <p className="mb-3 font-mono text-xs text-muted">{formatCoord(panel.point)}</p>}
+          <FeatureDescription text={panel.props.desc} />
+        </Sheet>
+      )}
+
       {panel?.kind === "import" && (
         <Sheet title="Ruta recibida" onClose={() => setPanel(null)}>
           <p className="mb-3 text-sm text-muted">
@@ -172,23 +200,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {panel?.kind === "direct" && <DirectToPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} />}
-      {panel?.kind === "layers" && (
-        <Sheet title="Capas" onClose={() => setPanel(null)}>
-          <div className="mb-4 grid grid-cols-2 gap-2">
-            {(Object.keys(MAP_STYLES) as MapStyleId[]).map((id) => (
-              <button key={id} onClick={() => updateSettings({ mapStyle: id })}
-                className={`rounded-xl border px-3 py-3 text-sm font-semibold ${settings.mapStyle === id ? "border-accent bg-accent/10 text-accent" : "border-line bg-surface-2"}`}>
-                {MAP_STYLES[id].label}
-              </button>
-            ))}
-          </div>
-          <label className="flex items-center justify-between rounded-xl bg-surface-2 px-3 py-3 text-sm">
-            Mostrar aeródromos pequeños e hidrobases
-            <input type="checkbox" className="size-5 accent-[var(--color-accent)]" checked={settings.showAirstrips}
-              onChange={(e) => updateSettings({ showAirstrips: e.target.checked })} />
-          </label>
-        </Sheet>
-      )}
+      {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}
 
       {!fix && visible && (nav.status === "denied" || nav.status === "error") && !panel && !gpsHintClosed && (
         <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl md:left-auto md:w-96 border border-line bg-surface/95 p-3 text-sm">
@@ -205,6 +217,23 @@ export function MapScreen({ visible }: { visible: boolean }) {
       )}
       </div>
     </div>
+  );
+}
+
+/** Texto de la descripción con los enlaces clicables (el texto siempre se muestra escapado). */
+function FeatureDescription({ text }: { text: string }) {
+  if (!text) return null;
+  const parts = text.split(/(https?:\/\/[^\s<>"]+)/g);
+  return (
+    <p className="text-sm leading-relaxed whitespace-pre-line text-text/90 break-words">
+      {parts.map((p, i) =>
+        /^https?:\/\//.test(p) ? (
+          <a key={i} href={p} target="_blank" rel="noopener noreferrer nofollow" className="text-accent underline">{p.replace(/^https?:\/\/(www\.)?/, "").slice(0, 40)}</a>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </p>
   );
 }
 

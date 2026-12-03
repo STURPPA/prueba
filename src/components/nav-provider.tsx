@@ -37,6 +37,8 @@ export type Settings = {
   terrain3d: boolean;
   /** Velocidad verdadera planificada, en nudos, para calcular tiempos de ruta. */
   plannedTas: number;
+  /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
+  hiddenLayers: string[];
 };
 
 type NavState = {
@@ -72,7 +74,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100 };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, hiddenLayers: [] };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

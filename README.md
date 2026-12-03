@@ -13,6 +13,7 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 - **Grabación de vuelo**: traza GPS guardada en el dispositivo, bitácora y exportación GPX.
 - **Planificar en el computador**: en pantallas grandes el mapa tiene un panel lateral para armar la ruta, con rumbo, distancia y tiempo de cada tramo a la TAS planificada.
 - **Enviar la ruta al celular** con un enlace o código QR; al abrirlo, el teléfono pregunta si guardar la ruta (queda disponible sin conexión).
+- **Capas de Google Earth (KML/KMZ)**: incluye «Aeródromos @finalcorto» (zonas peligrosas, restringidas y prohibidas, ATZ, puntos visuales, radioayudas y aeródromos de Chile), con cada carpeta activable en Capas. Puedes importar tus propios .kml o .kmz desde Capas; se guardan en el dispositivo.
 - **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
 - **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra. Sin posición previa, la app parte en Tobalaba (SCTB), Santiago.
 - Funciona sin conexión para la app y los datos de aeródromos (service worker). Si el mapa base no carga, se siguen viendo aeródromos, ruta y avión.
@@ -42,6 +43,8 @@ La geolocalización exige HTTPS fuera de `localhost`. Para probar en el teléfon
 # descarga airports.csv, runways.csv y airport-frequencies.csv en una carpeta, luego:
 npm run data:airports -- <carpeta>
 ```
+
+Capa «Aeródromos @finalcorto»: mapa de Google My Maps de @finalcorto (`public/data/capas/finalcorto.kmz`).
 
 Mapas: OpenFreeMap / OpenStreetMap, OpenTopoMap y Esri World Imagery, con sus atribuciones.
 

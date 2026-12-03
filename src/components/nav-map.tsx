@@ -4,6 +4,9 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useNav } from "./nav-provider";
+import { useOverlays } from "./overlays-provider";
+import type { Overlay, OverlayProps } from "@/lib/kml";
+import type { ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { loadAirports, type Airport } from "@/lib/airports";
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
@@ -21,6 +24,7 @@ type Props = {
   onUserPan: () => void;
   onSelectAirport: (a: Airport) => void;
   onSelectPoint: (p: LatLon) => void;
+  onSelectFeature: (f: { props: OverlayProps; point: LatLon | null }) => void;
 };
 
 /** [tipo, zoom mínimo del punto, zoom mínimo de la etiqueta] */
@@ -31,7 +35,7 @@ setWorkerUrl(new URL("/maplibre/maplibre-gl-worker.mjs", window.location.origin)
 const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
-  { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint },
+  { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint, onSelectFeature },
   ref,
 ) {
   const { fix, target, route, recording, settings } = useNav();
@@ -40,12 +44,14 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const markerRef = useRef<Marker | null>(null);
   const airportsById = useRef(new Map<string, Airport>());
   const airportsGeo = useRef<GeoJSON.FeatureCollection>(empty);
-  const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint });
+  const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint, onSelectFeature });
+  const { overlays } = useOverlays();
+  const overlayState = useRef({ overlays, hidden: settings.hiddenLayers });
   const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips });
   const styleId = useRef(settings.mapStyle);
   const terrain3d = useRef(settings.terrain3d);
 
-  useEffect(() => { handlers.current = { onUserPan, onSelectAirport, onSelectPoint }; });
+  useEffect(() => { handlers.current = { onUserPan, onSelectAirport, onSelectPoint, onSelectFeature }; });
 
   useImperativeHandle(ref, () => ({
     zoomIn: () => mapRef.current?.zoomIn(),
@@ -96,6 +102,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       addOverlays(map, styleId.current === "satelite");
       apply3d(map, terrain3d.current, false);
       refreshOverlays(map, data.current, airportsGeo.current);
+      syncKmlLayers(map, overlayState.current.overlays, overlayState.current.hidden);
     });
 
     map.on("dragstart", (e: { originalEvent?: Event }) => {
@@ -110,8 +117,19 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       );
       const ident = feats[0]?.properties?.ident as string | undefined;
       const apt = ident ? airportsById.current.get(ident) : undefined;
-      if (apt) handlers.current.onSelectAirport(apt);
-      else handlers.current.onSelectPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng });
+      if (apt) return handlers.current.onSelectAirport(apt);
+      // Capas KML: primero puntos, luego líneas y zonas.
+      const kmlLayers = map.getStyle().layers.map((l) => l.id).filter((id) => id.startsWith("kml-") && !id.endsWith("-label"));
+      const hits = kmlLayers.length
+        ? map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: kmlLayers })
+        : [];
+      const rank = (t: string) => (t === "Point" ? 0 : t === "LineString" ? 1 : 2);
+      const hit = hits.sort((a, b) => rank(a.geometry.type) - rank(b.geometry.type))[0];
+      if (hit) {
+        const pt = hit.geometry.type === "Point" ? { lon: hit.geometry.coordinates[0], lat: hit.geometry.coordinates[1] } : null;
+        return handlers.current.onSelectFeature({ props: hit.properties as OverlayProps, point: pt });
+      }
+      handlers.current.onSelectPoint({ lat: e.lngLat.lat, lon: e.lngLat.lng });
     });
 
     for (const [t] of APT_TYPES) {
@@ -154,6 +172,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     const map = mapRef.current;
     if (map?.getSource("route")) refreshOverlays(map, data.current, null);
   }, [fix, target, route, recording, settings.showAirstrips]);
+
+  // Capas KML importadas.
+  useEffect(() => {
+    overlayState.current = { overlays, hidden: settings.hiddenLayers };
+    const map = mapRef.current;
+    if (map?.getSource("route")) syncKmlLayers(map, overlays, settings.hiddenLayers);
+  }, [overlays, settings.hiddenLayers]);
 
   // Relieve 3D e inclinación, tipo Google Earth.
   useEffect(() => {
@@ -288,6 +313,54 @@ function addOverlays(map: MLMap, satellite: boolean) {
     layout: { "text-field": ["get", "n"], "text-font": LABEL_FONT_BOLD, "text-size": 11, "text-allow-overlap": true },
     paint: { "text-color": "#fff" },
   });
+}
+
+/** Vuelve a crear las capas KML (fuente por capa, filtro por carpetas visibles). */
+function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[]) {
+  const style = map.getStyle();
+  for (const l of style.layers) if (l.id.startsWith("kml-")) map.removeLayer(l.id);
+  for (const id of Object.keys(style.sources)) if (id.startsWith("kml-")) map.removeSource(id);
+  const before = map.getLayer("track-line") ? "track-line" : undefined;
+  const labelsBefore = map.getLayer("route-pt") ? "route-pt" : undefined;
+  for (const o of overlays) {
+    if (hidden.includes(o.id)) continue;
+    const shown = o.folders.filter((f) => !hidden.includes(`${o.id}::${f}`));
+    if (!shown.length) continue;
+    const src = `kml-${o.id}`;
+    map.addSource(src, { type: "geojson", data: o.data });
+    const inFolders: ExpressionSpecification = ["in", ["get", "folder"], ["literal", shown]];
+    const isType = (t: "Point" | "LineString" | "Polygon"): ExpressionSpecification => ["==", ["geometry-type"], t];
+    map.addLayer({
+      id: `${src}-fill`, type: "fill", source: src, filter: ["all", isType("Polygon"), inFolders],
+      paint: { "fill-color": ["get", "fill"], "fill-opacity": ["get", "fillOpacity"] },
+    }, before);
+    map.addLayer({
+      id: `${src}-line`, type: "line", source: src, filter: ["all", ["any", isType("Polygon"), isType("LineString")], inFolders],
+      paint: { "line-color": ["get", "stroke"], "line-width": ["get", "strokeWidth"], "line-opacity": 0.9 },
+    }, before);
+    map.addLayer({
+      id: `${src}-pt`, type: "circle", source: src, filter: ["all", isType("Point"), inFolders],
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 5, 3, 10, 6],
+        "circle-color": ["get", "color"],
+        "circle-stroke-color": "#0a0e13",
+        "circle-stroke-width": 1.5,
+      },
+    }, before);
+    map.addLayer({
+      id: `${src}-label`, type: "symbol", source: src, minzoom: 8, filter: inFolders,
+      layout: {
+        "text-field": ["get", "name"],
+        "text-font": LABEL_FONT,
+        "text-size": 11,
+        "text-offset": [0, 1],
+        "text-anchor": "top",
+        "text-optional": true,
+        "text-max-width": 10,
+      },
+      paint: { "text-color": "#fff3c4", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
+    }, labelsBefore);
+  }
 }
 
 type OverlayData = {

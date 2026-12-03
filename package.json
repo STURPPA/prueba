@@ -11,6 +11,7 @@
     "data:airports": "node scripts/build-airports.mjs"
   },
   "dependencies": {
+    "fflate": "^0.8.3",
     "maplibre-gl": "^6.20.0",
     "next": "16.5.0",
     "qrcode": "^1.5.4",
@@ -18,6 +19,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@maplibre/maplibre-gl-style-spec": "^26.11.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/qrcode": "^1.5.6",
