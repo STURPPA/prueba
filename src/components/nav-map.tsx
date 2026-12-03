@@ -12,6 +12,7 @@ export type NavMapHandle = {
   zoomIn: () => void;
   zoomOut: () => void;
   flyTo: (p: LatLon, zoom?: number) => void;
+  fitTo: (pts: LatLon[]) => void;
 };
 
 type Props = {
@@ -49,6 +50,12 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   useImperativeHandle(ref, () => ({
     zoomIn: () => mapRef.current?.zoomIn(),
     zoomOut: () => mapRef.current?.zoomOut(),
+    fitTo: (pts) => {
+      const map = mapRef.current;
+      if (!map || pts.length === 0) return;
+      const lons = pts.map((p) => p.lon), lats = pts.map((p) => p.lat);
+      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 80, maxZoom: 11, duration: 800 });
+    },
     flyTo: (p, zoom) => mapRef.current?.flyTo({ center: [p.lon, p.lat], zoom: zoom ?? Math.max(mapRef.current.getZoom(), 10) }),
   }));
 

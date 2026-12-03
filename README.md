@@ -11,6 +11,8 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 - **Cercanos**: los 20 aeródromos más próximos con distancia y rumbo, y D→ con un toque.
 - **Ruta**: añade aeródromos o puntos del mapa, reordena, navega la ruta con secuenciado automático a 1 nm.
 - **Grabación de vuelo**: traza GPS guardada en el dispositivo, bitácora y exportación GPX.
+- **Planificar en el computador**: en pantallas grandes el mapa tiene un panel lateral para armar la ruta, con rumbo, distancia y tiempo de cada tramo a la TAS planificada.
+- **Enviar la ruta al celular** con un enlace o código QR; al abrirlo, el teléfono pregunta si guardar la ruta (queda disponible sin conexión).
 - **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
 - **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra. Sin posición previa, la app parte en Tobalaba (SCTB), Santiago.
 - Funciona sin conexión para la app y los datos de aeródromos (service worker). Si el mapa base no carga, se siguen viendo aeródromos, ruta y avión.

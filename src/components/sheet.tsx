@@ -5,7 +5,7 @@ import { IconClose } from "./icons";
 /** Panel inferior deslizable simple, sobre el mapa y sobre la barra de pestañas. */
 export function Sheet({ title, onClose, children, tall }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; tall?: boolean }) {
   return (
-    <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-2xl border-t border-line bg-surface shadow-2xl"
+    <div className="pointer-events-auto absolute inset-x-0 bottom-0 z-30 flex flex-col rounded-t-2xl border-t border-line bg-surface shadow-2xl md:inset-x-auto md:right-4 md:bottom-4 md:w-[420px] md:rounded-2xl md:border"
       style={{ maxHeight: tall ? "75%" : "60%" }}>
       <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
         <div className="min-w-0 flex-1">{typeof title === "string" ? <h2 className="truncate text-lg font-semibold">{title}</h2> : title}</div>

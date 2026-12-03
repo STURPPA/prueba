@@ -8,11 +8,14 @@ import { useNav, type MapStyleId } from "./nav-provider";
 import { Button, Sheet } from "./sheet";
 import { AirportInfo, AirportTitle } from "./airport-details";
 import { DirectToPanel, NearestPanel, RoutePanel, toWaypoint } from "./panels";
+import { RouteEditor } from "./route-editor";
+import { decodeRoute } from "@/lib/route-share";
+import type { Waypoint } from "./nav-provider";
 import { MAP_STYLES } from "@/lib/map-styles";
 import { formatCoord, type LatLon } from "@/lib/geo";
-import type { Airport } from "@/lib/airports";
+import { loadAirports, type Airport } from "@/lib/airports";
 import {
-  IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop,
+  IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop,
 } from "./icons";
 
 const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: false });
@@ -20,6 +23,7 @@ const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: f
 type Panel =
   | { kind: "airport"; airport: Airport }
   | { kind: "point"; point: LatLon }
+  | { kind: "import"; wps: Omit<Waypoint, "id">[] }
   | { kind: "direct" | "nearest" | "route" | "layers" }
   | null;
 
@@ -30,6 +34,36 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const [follow, setFollow] = useState(true);
   const [trackUp, setTrackUp] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const [gpsHintClosed, setGpsHintClosed] = useState(false);
+
+  // Ruta recibida por enlace o código QR (/?ruta=...).
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("ruta");
+    if (!code) return;
+    const wps = decodeRoute(code);
+    window.history.replaceState(null, "", "/");
+    if (wps) setPanel({ kind: "import", wps }); // eslint-disable-line react-hooks/set-state-in-effect
+  }, []);
+
+  // Al añadir puntos a la ruta sin estar siguiendo al avión, encuadrar la ruta completa.
+  const routeLen = nav.route.length;
+  const prevLen = useRef(routeLen);
+  useEffect(() => {
+    const grew = routeLen > prevLen.current;
+    prevLen.current = routeLen;
+    if (grew && (!fix || !follow)) mapRef.current?.fitTo(nav.route);
+  }, [routeLen, nav.route, fix, follow]);
+
+  const importRoute = async (wps: Omit<Waypoint, "id">[]) => {
+    // Recuperar el nombre completo de cada aeródromo, que no viaja en el enlace.
+    const list = await loadAirports().catch(() => [] as Airport[]);
+    const byId = new Map(list.map((a) => [a.ident, a]));
+    const named = wps.map((w) => (w.ident && byId.has(w.ident) ? { ...w, name: byId.get(w.ident)!.name } : w));
+    nav.replaceRoute(named);
+    setFollow(false);
+    mapRef.current?.fitTo(named);
+    setPanel(null);
+  };
 
   const pickAirport = (a: Airport) => {
     setPanel({ kind: "airport", airport: a });
@@ -38,7 +72,17 @@ export function MapScreen({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className={`absolute inset-0 ${visible ? "" : "invisible"}`}>
+    <div className={`absolute inset-0 flex ${visible ? "" : "invisible"}`}>
+      <aside className="pt-safe hidden w-[400px] shrink-0 flex-col border-r border-line bg-bg md:flex">
+        <div className="border-b border-line px-5 py-4">
+          <h1 className="text-xl font-bold">Planificar vuelo</h1>
+          <p className="text-sm text-muted">Arma la ruta aquí y envíala al celular con un código QR.</p>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          <RouteEditor onNavigate={() => setFollow(true)} />
+        </div>
+      </aside>
+      <div className="relative min-w-0 flex-1">
       <NavMap
         ref={mapRef}
         follow={follow}
@@ -72,10 +116,10 @@ export function MapScreen({ visible }: { visible: boolean }) {
           </div>
         </div>
 
-        <div className="pointer-events-auto grid grid-cols-4 gap-2 px-3 pb-3">
+        <div className="pointer-events-auto grid grid-cols-4 gap-2 px-3 pb-3 md:mx-auto md:w-[520px] md:grid-cols-3">
           <Action label="Direct-To" onClick={() => setPanel({ kind: "direct" })} highlight={!!nav.target}><IconDirect /></Action>
           <Action label="Cercanos" onClick={() => setPanel({ kind: "nearest" })}><IconNearest /></Action>
-          <Action label="Ruta" onClick={() => setPanel({ kind: "route" })} badge={nav.route.length || undefined}><IconRoute /></Action>
+          <Action label="Ruta" className="md:hidden" onClick={() => setPanel({ kind: "route" })} badge={nav.route.length || undefined}><IconRoute /></Action>
           {recording ? (
             <Action label="Detener" onClick={stopRecording} danger><IconStop /></Action>
           ) : (
@@ -112,6 +156,19 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </Sheet>
       )}
 
+      {panel?.kind === "import" && (
+        <Sheet title="Ruta recibida" onClose={() => setPanel(null)}>
+          <p className="mb-3 text-sm text-muted">
+            {panel.wps.length} puntos: <span className="font-mono text-text">{panel.wps.map((w) => w.ident ?? w.name).join(" → ")}</span>
+          </p>
+          {nav.route.length > 0 && <p className="mb-3 text-xs text-warn">Reemplazará la ruta que tienes ahora ({nav.route.length} puntos).</p>}
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="route" onClick={() => importRoute(panel.wps)}>Guardar ruta</Button>
+            <Button onClick={() => setPanel(null)}>Descartar</Button>
+          </div>
+        </Sheet>
+      )}
+
       {panel?.kind === "direct" && <DirectToPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} />}
@@ -133,9 +190,12 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </Sheet>
       )}
 
-      {!fix && visible && (nav.status === "denied" || nav.status === "error") && !panel && (
-        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl border border-line bg-surface/95 p-3 text-sm">
-          <p className="flex items-center gap-2 font-semibold"><IconPlane width={18} height={18} /> Sin posición</p>
+      {!fix && visible && (nav.status === "denied" || nav.status === "error") && !panel && !gpsHintClosed && (
+        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl md:left-auto md:w-96 border border-line bg-surface/95 p-3 text-sm">
+          <p className="flex items-center gap-2 font-semibold">
+            <IconPlane width={18} height={18} /> Sin posición
+            <button onClick={() => setGpsHintClosed(true)} className="ml-auto text-muted" aria-label="Cerrar aviso"><IconClose width={18} height={18} /></button>
+          </p>
           <p className="mt-1 text-muted">
             {nav.status === "denied" ? "Permite la ubicación en tu navegador para ver tu avión." : "No se pudo obtener el GPS."}{" "}
             Puedes probar la app con el modo demo.
@@ -143,6 +203,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
           <Button className="mt-2 w-full" onClick={() => updateSettings({ demo: true })}>Activar modo demo</Button>
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -158,10 +219,10 @@ function MapButton({ children, label, onClick, active, disabled }: { children: R
   );
 }
 
-function Action({ children, label, onClick, highlight, danger, badge }: { children: React.ReactNode; label: string; onClick: () => void; highlight?: boolean; danger?: boolean; badge?: number }) {
+function Action({ children, label, onClick, highlight, danger, badge, className = "" }: { children: React.ReactNode; label: string; onClick: () => void; highlight?: boolean; danger?: boolean; badge?: number; className?: string }) {
   return (
     <button onClick={onClick}
-      className={`relative flex flex-col items-center gap-1 rounded-xl border py-2 text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+      className={`${className} relative flex flex-col items-center gap-1 rounded-xl border py-2 text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
         danger ? "border-bad bg-bad/20 text-bad" : highlight ? "border-route bg-route/20 text-route" : "border-line bg-surface/90"}`}>
       {children}
       {label}

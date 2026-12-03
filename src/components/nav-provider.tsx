@@ -35,6 +35,8 @@ export type Settings = {
   mapStyle: MapStyleId;
   showAirstrips: boolean;
   terrain3d: boolean;
+  /** Velocidad verdadera planificada, en nudos, para calcular tiempos de ruta. */
+  plannedTas: number;
 };
 
 type NavState = {
@@ -54,6 +56,7 @@ type NavState = {
   moveInRoute: (id: string, delta: -1 | 1) => void;
   clearRoute: () => void;
   activateRoute: (fromIndex?: number) => void;
+  replaceRoute: (wps: Omit<Waypoint, "id">[]) => void;
   startRecording: () => void;
   stopRecording: () => void;
   deleteFlight: (id: string) => void;
@@ -69,7 +72,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100 };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -212,6 +215,9 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
   const clearRoute = useCallback(() => setRoute([]), []);
+  const replaceRoute = useCallback((wps: Omit<Waypoint, "id">[]) => {
+    setRoute(wps.map((w) => ({ ...w, id: uid() })));
+  }, []);
 
   /** Navegar la ruta: el objetivo pasa a ser un punto de la ruta (mismo id). */
   const activateRoute = useCallback(
@@ -273,7 +279,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   const value: NavState = {
     fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
-    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute,
+    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute,
     startRecording, stopRecording, deleteFlight, updateSettings,
   };
 

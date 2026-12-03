@@ -62,6 +62,8 @@ export function loadAirports(): Promise<Airport[]> {
   return cache;
 }
 
+export const toWaypoint = (a: Airport) => ({ lat: a.lat, lon: a.lon, name: a.name, ident: a.ident });
+
 export type Nearby = { airport: Airport; distNm: number; brg: number };
 
 /** Aeródromos más cercanos, buscando en anillos de celdas crecientes. */

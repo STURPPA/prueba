@@ -1,14 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { nearest, searchAirports, type Airport } from "@/lib/airports";
-import { distanceNm, fmt3, formatEte } from "@/lib/geo";
+import { nearest, searchAirports, toWaypoint, type Airport } from "@/lib/airports";
+import { distanceNm, fmt3 } from "@/lib/geo";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
 import { Button, Sheet } from "./sheet";
-import { IconDown, IconSearch, IconTrash, IconUp } from "./icons";
+import { IconSearch } from "./icons";
+import { RouteEditor } from "./route-editor";
 
-export const toWaypoint = (a: Airport) => ({ lat: a.lat, lon: a.lon, name: a.name, ident: a.ident });
+export { toWaypoint };
 
 function AirportRow({ a, right, onClick }: { a: Airport; right?: React.ReactNode; onClick: () => void }) {
   return (
@@ -93,45 +94,9 @@ export function NearestPanel({ onClose, onPick }: { onClose: () => void; onPick:
 }
 
 export function RoutePanel({ onClose }: { onClose: () => void }) {
-  const { route, fix, target, removeFromRoute, moveInRoute, clearRoute, activateRoute, directTo } = useNav();
-  const legs = route.map((w, i) => (i === 0 ? null : { dist: distanceNm(route[i - 1], w) }));
-  const total = legs.reduce((s, l) => s + (l?.dist ?? 0), 0);
-  const activeIdx = target ? route.findIndex((w) => w.id === target.id) : -1;
   return (
     <Sheet title="Ruta" onClose={onClose} tall>
-      {route.length === 0 ? (
-        <p className="text-sm text-muted">
-          Toca el mapa o un aeródromo y elige «Añadir a ruta» para construir tu ruta.
-        </p>
-      ) : (
-        <>
-          <div className="mb-3 flex items-center justify-between text-sm">
-            <span className="text-muted">{route.length} puntos</span>
-            <span className="font-mono font-semibold">{total.toFixed(1)} nm · {formatEte(total, fix?.gsKt ?? null)}</span>
-          </div>
-          <ol className="mb-3 divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
-            {route.map((w, i) => (
-              <li key={w.id} className={`flex items-center gap-2 px-3 py-2 ${i === activeIdx ? "bg-route/15" : ""}`}>
-                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-route text-xs font-bold text-white">{i + 1}</span>
-                <button className="min-w-0 flex-1 text-left" onClick={() => { activateRoute(i); onClose(); }}>
-                  <span className="block truncate font-mono text-sm font-semibold">{w.ident ?? w.name}</span>
-                  {legs[i] && <span className="block text-xs text-muted">+{legs[i]!.dist.toFixed(1)} nm</span>}
-                </button>
-                <button className="p-1.5 text-muted disabled:opacity-30" disabled={i === 0} onClick={() => moveInRoute(w.id, -1)} aria-label="Subir"><IconUp width={18} height={18} /></button>
-                <button className="p-1.5 text-muted disabled:opacity-30" disabled={i === route.length - 1} onClick={() => moveInRoute(w.id, 1)} aria-label="Bajar"><IconDown width={18} height={18} /></button>
-                <button className="p-1.5 text-bad" onClick={() => removeFromRoute(w.id)} aria-label="Quitar"><IconTrash width={18} height={18} /></button>
-              </li>
-            ))}
-          </ol>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="route" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onClose(); }}>
-              {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
-            </Button>
-            <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
-          </div>
-          <p className="mt-3 text-xs text-muted">Al llegar a 1 nm de un punto, el destino pasa al siguiente.</p>
-        </>
-      )}
+      <RouteEditor onNavigate={onClose} />
     </Sheet>
   );
 }
