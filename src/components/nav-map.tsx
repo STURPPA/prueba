@@ -11,6 +11,7 @@ import type { ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { loadAirports, type Airport } from "@/lib/airports";
 import { loadAipPoints, type GeoChart } from "@/lib/aip";
 import { useChartOverlay } from "./use-chart-overlay";
+import { loadSite, nearbyAirports, notamAt, notamLayers, resetNotamLayers, syncNotamLayers, NOTAM_LAYER_IDS, NOTAM_REFRESH_MS, type NotamSite } from "./notam-map";
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD, AEROWAY_SOURCE, aerowayLayers } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 
@@ -51,6 +52,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const ready = useRef(false);
   const airportsById = useRef(new Map<string, Airport>());
   const airportsGeo = useRef<GeoJSON.FeatureCollection>(empty);
+  const notamSites = useRef<NotamSite[]>([]);
   const handlers = useRef({ onUserPan, onSelectAirport, onSelectPoint, onSelectFeature });
   const { overlays, mergedFids } = useOverlays();
   const routeZones = useRouteZones();
@@ -133,7 +135,34 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       syncChartLayers(map, chartState.current.charts, chartState.current.opacity);
       const o = overlayState.current;
       syncKmlLayers(map, o.overlays, o.hidden, o.zones, o.merged);
+      resetNotamLayers(map);
+      syncNotamLayers(map, "aw", notamSites.current);
     });
+
+    // NOTAM de los aeródromos que se miran de cerca: rodajes y pistas cerrados en rojo.
+    let notamBusy = false;
+    const updateNotams = async (force = false) => {
+      if (notamBusy) return;
+      if (map.getZoom() < 12) return;
+      const c = map.getCenter();
+      const near = nearbyAirports(airportsById.current.values(), c.lat, c.lng);
+      const now = Date.now();
+      const keep = notamSites.current.filter((s) => near.some((a) => a.ident === s.icao) && (!force && now - s.fetched < NOTAM_REFRESH_MS));
+      const missing = near.filter((a) => !keep.some((s) => s.icao === a.ident));
+      if (!missing.length && keep.length === notamSites.current.length) return;
+      notamBusy = true;
+      try {
+        const loaded = (await Promise.all(missing.map(loadSite))).filter((s): s is NotamSite => !!s);
+        notamSites.current = [...keep, ...loaded];
+        syncNotamLayers(map, "aw", notamSites.current);
+      } finally {
+        notamBusy = false;
+      }
+    };
+    map.on("moveend", () => { updateNotams(); });
+    // Las pistas se reconocen cuando llegan sus teselas.
+    map.on("idle", () => { if (notamSites.current.some((s) => s.affected.some((a) => a.kind === "rwy"))) syncNotamLayers(map, "aw", notamSites.current); });
+    const notamTimer = setInterval(() => { updateNotams(true); }, NOTAM_REFRESH_MS);
 
     map.on("dragstart", (e: { originalEvent?: Event }) => {
       if (e.originalEvent) handlers.current.onUserPan();
@@ -148,6 +177,26 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       const ident = feats[0]?.properties?.ident as string | undefined;
       const apt = ident ? airportsById.current.get(ident) : undefined;
       if (apt) return handlers.current.onSelectAirport(apt);
+      const ntLayers = NOTAM_LAYER_IDS.filter((l) => map.getLayer(l));
+      const nt = ntLayers.length ? map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: ntLayers })[0] : undefined;
+      if (nt) {
+        const ref = String(nt.properties?.ref ?? ""), cls = String(nt.properties?.class ?? "");
+        const found = notamAt(notamSites.current, ref, cls, e.lngLat.lat, e.lngLat.lng);
+        if (found) {
+          const { site, hit } = found;
+          const what = `${cls === "runway" ? "Pista" : "Rodaje"} ${ref}`;
+          const state = hit.severity === "closed" ? (hit.partial ? "cerrado en parte" : "cerrado") : "con restricciones";
+          const fmt = (v: string | null) => (v && /^\d{4}-/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)} ${v.slice(11, 16)}Z` : v ?? "?");
+          return handlers.current.onSelectFeature({
+            props: {
+              name: `${what} ${state}`, folder: `NOTAM ${site.icao}`, color: hit.severity === "closed" ? "#ff3b4f" : "#ffb020",
+              desc: `NOTAM ${hit.notam.id} · vigente ${fmt(hit.notam.start)} → ${fmt(hit.notam.end)}\n\n${hit.notam.text}`,
+              stroke: "", strokeWidth: 0, fill: "", fillOpacity: 0, fid: -1,
+            },
+            point: null,
+          });
+        }
+      }
       const fixHit = map.getLayer("aip-pt") && map.getLayoutProperty("aip-pt", "visibility") !== "none"
         ? map.queryRenderedFeatures([[e.point.x - pad, e.point.y - pad], [e.point.x + pad, e.point.y + pad]], { layers: ["aip-pt"] })[0]
         : undefined;
@@ -186,10 +235,12 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
           })),
         };
         (map.getSource("airports") as GeoJSONSource | undefined)?.setData(airportsGeo.current);
+        updateNotams();
       })
       .catch((e) => console.error(e));
 
     return () => {
+      clearInterval(notamTimer);
       map.remove();
       mapRef.current = null;
     };
@@ -331,6 +382,7 @@ function addOverlays(map: MLMap, satellite: boolean) {
   // Pistas, rodajes y plataformas (OpenStreetMap) al acercarse a un aeródromo.
   map.addSource("aw", AEROWAY_SOURCE);
   for (const l of aerowayLayers("aw")) map.addLayer(l);
+  for (const l of notamLayers("aw")) map.addLayer(l);
   map.addSource("airports", { type: "geojson", data: empty });
   map.addSource("route", { type: "geojson", data: empty });
   map.addSource("route-pts", { type: "geojson", data: empty });
