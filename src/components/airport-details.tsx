@@ -6,6 +6,7 @@ import { bearingDeg, distanceNm, fmt3, formatCoord } from "@/lib/geo";
 import { useNav } from "./nav-provider";
 import { AipCharts } from "./aip-charts";
 import { AeroInfo } from "./aero-info";
+import { AeroCams } from "./aero-cams";
 import { useOverlays } from "./overlays-provider";
 
 export function AirportTitle({ a }: { a: Airport }) {
@@ -61,16 +62,28 @@ export function AirportInfo({ a }: { a: Airport }) {
           </ul>
         </section>
       )}
-      {extras.map((x) => (
-        <details key={`${x.overlayId}:${x.props.fid}`} className="rounded-xl bg-surface-2 p-3">
-          <summary className="cursor-pointer text-xs font-semibold tracking-wider text-muted uppercase">
-            Ficha de «{x.overlayName}»
-          </summary>
-          <p className="mt-1 text-sm font-semibold">{x.props.name}</p>
-          <p className="mt-1 text-xs whitespace-pre-line text-muted">{x.props.desc.replace(/\n\s+/g, " ")}</p>
-        </details>
+      {extras.filter((x) => x.props.desc.trim()).slice(0, 1).map((x) => (
+        <section key={`${x.overlayId}:${x.props.fid}`}>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Información adicional</h3>
+          <dl className="divide-y divide-line rounded-xl bg-surface-2">
+            {x.props.desc.split("\n").map((line) => {
+              const i = line.indexOf(":");
+              if (i < 0) return null;
+              const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim();
+              const value = k === "Teléfono" ? <a href={`tel:+${v.replace(/\D/g, "")}`} className="text-accent">{v}</a>
+                : k === "Correo" ? <a href={`mailto:${v}`} className="break-all text-accent">{v}</a> : v;
+              return (
+                <div key={k} className="flex justify-between gap-3 px-3 py-2">
+                  <dt className="shrink-0 text-muted">{k}</dt>
+                  <dd className="text-right">{value}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </section>
       ))}
       {/^[A-Z]{4}$/.test(a.ident) && <AeroInfo icao={a.ident} lat={a.lat} lon={a.lon} />}
+      {/^SC[A-Z0-9]{2}$/.test(a.ident) && <AeroCams icao={a.ident} />}
       <AipCharts icao={a.ident} />
       <p className="text-xs text-muted">Datos de OurAirports. Verifica siempre con la publicación oficial (AIP) antes de volar.</p>
     </div>

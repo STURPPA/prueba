@@ -9,7 +9,7 @@ import { distanceNm } from "@/lib/geo";
 import { deleteOverlay, listOverlays, saveOverlay } from "@/lib/overlay-store";
 
 /** Capas incluidas con la app, ya convertidas a GeoJSON (scripts/build-capas.mjs). */
-const BUILTIN = [{ id: "finalcorto", url: "/data/capas/finalcorto.json" }];
+const BUILTIN = [{ id: "aerodromos-chile", url: "/data/capas/aerodromos-chile.json" }];
 
 /** Datos de una capa sobre un aeródromo que ya está en la base (se muestran en su ficha). */
 export type AirportExtra = { overlayId: string; overlayName: string; props: OverlayProps };

@@ -122,6 +122,8 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setRoute(loadJSON("rumbo.route", []));
     setFlights(loadJSON("rumbo.flights", []));
     const saved = { ...DEFAULT_SETTINGS, ...loadJSON<Partial<Settings>>("rumbo.settings", {}) };
+    // La capa de aeródromos cambió de identificador: conservar las carpetas ocultas.
+    saved.hiddenLayers = saved.hiddenLayers.map((h) => h.replace(/^finalcorto(?=::|$)/, "aerodromos-chile").replace(/::Aeródromos Chile @finalcorto\.xlsx$/, "::Aeródromos"));
     // Abierto desde el puente del simulador (…/?sim=1): activar Flight Simulator.
     if (new URLSearchParams(location.search).get("sim") === "1") Object.assign(saved, { sim: true, demo: false });
     setSettings(saved);
