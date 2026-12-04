@@ -14,6 +14,8 @@ import { useChartOverlay } from "./use-chart-overlay";
 import { loadSite, nearbyAirports, notamAt, notamLayers, resetNotamLayers, syncNotamLayers, NOTAM_LAYER_IDS, NOTAM_REFRESH_MS, type NotamSite } from "./notam-map";
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD, AEROWAY_SOURCE, aerowayLayers } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
+import { routeProfile } from "@/lib/route-profile";
+import { addRoute3dLayers, resetRoute3d, syncRoute3d } from "./route-3d";
 
 export type NavMapHandle = {
   zoomIn: () => void;
@@ -58,7 +60,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const routeZones = useRouteZones();
   const zoneFilter = settings.zoneMode === "todas" ? null : routeZones;
   const overlayState = useRef({ overlays, hidden: settings.hiddenLayers, zones: zoneFilter, merged: mergedFids });
-  const data = useRef({ fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints });
+  const data = useRef<OverlayData>({ fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d, elevOf: () => null });
   const aipGeo = useRef<GeoJSON.FeatureCollection | null>(null);
   const chartOv = useChartOverlay();
   const chartState = useRef({ charts: chartOv.active, opacity: chartOv.opacity });
@@ -138,6 +140,19 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       resetNotamLayers(map);
       syncNotamLayers(map, "aw", notamSites.current);
     });
+    // La ruta en 3D depende del relieve cargado y del zoom: se ajusta cuando el mapa queda quieto.
+    // No basta con «idle»: con teselas que fallan (sin conexión) el mapa puede no quedar nunca quieto.
+    let r3dTimer: ReturnType<typeof setTimeout> | undefined;
+    const sync3d = () => {
+      clearTimeout(r3dTimer);
+      r3dTimer = setTimeout(() => {
+        const d = data.current;
+        if (d.show3d && d.route.length > 1) syncRoute3d(map, d.route, d.profile ?? [], true);
+      }, 250);
+    };
+    map.on("idle", sync3d);
+    map.on("moveend", sync3d);
+    map.on("sourcedata", (e: { sourceId?: string }) => { if (e.sourceId === "dem") sync3d(); });
 
     // NOTAM de los aeródromos que se miran de cerca: rodajes y pistas cerrados en rojo.
     let notamBusy = false;
@@ -226,6 +241,8 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     loadAirports()
       .then((list) => {
         for (const a of list) airportsById.current.set(a.ident, a);
+        data.current.elevOf = (p) => (p.ident ? airportsById.current.get(p.ident)?.elevFt ?? null : null);
+        if (map.getSource("route")) refreshOverlays(map, data.current, null);
         airportsGeo.current = {
           type: "FeatureCollection",
           features: list.map((a) => ({
@@ -256,10 +273,10 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
 
   // Actualizar capas propias cuando cambian los datos.
   useEffect(() => {
-    data.current = { fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints };
+    data.current = { ...data.current, fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d };
     const map = mapRef.current;
     if (map?.getSource("route")) refreshOverlays(map, data.current, null);
-  }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints]);
+  }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
 
   // Carta del AIP superpuesta (desvanecida) del aeródromo de salida.
   useEffect(() => {
@@ -395,6 +412,8 @@ function addOverlays(map: MLMap, satellite: boolean) {
     paint: { "line-color": "#3ddc84", "line-width": 3, "line-opacity": 0.8 },
     layout: { "line-cap": "round", "line-join": "round" },
   });
+  addRoute3dLayers(map);
+  resetRoute3d();
   map.addLayer({
     id: "route-line", type: "line", source: "route",
     paint: { "line-color": "#e040fb", "line-width": 3, "line-opacity": 0.55, "line-dasharray": [2, 1.5] },
@@ -554,11 +573,18 @@ function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[], zones:
 type OverlayData = {
   fix: LatLon | null;
   target: LatLon | null;
-  route: (LatLon & { name?: string; ident?: string; note?: string })[];
+  route: RoutePt[];
   recording: [number, number, number | null, number][] | null;
   showAirstrips: boolean;
   showAipPoints: boolean;
+  cruiseFt: number;
+  show3d: boolean;
+  elevOf: (p: RoutePt) => number | null;
+  /** Altitud prevista en cada punto (ft), calculada en refreshOverlays. */
+  profile?: number[];
 };
+
+type RoutePt = LatLon & { name?: string; ident?: string; note?: string; proc?: string };
 
 function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCollection | null) {
   const set = (id: string, fc: GeoJSON.FeatureCollection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(fc);
@@ -575,10 +601,16 @@ function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCo
     else routeCoords.push(...greatCircle(d.route[i - 1], p).slice(1));
   });
   set("route", line(routeCoords));
+  const profile = d.route.length > 1 ? routeProfile(d.route, { cruiseFt: d.cruiseFt, elevOf: d.elevOf }) : [];
+  d.profile = profile;
   set("route-pts", {
     type: "FeatureCollection",
-    features: d.route.map((p, i) => ({ type: "Feature", properties: { n: String(i + 1), label: [p.ident ?? p.name, p.note].filter(Boolean).join("\n") }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } })),
+    features: d.route.map((p, i) => {
+      const alt = d.show3d && profile[i] != null ? `▲ ${profile[i]} ft` : null;
+      return { type: "Feature", properties: { n: String(i + 1), label: [p.ident ?? p.name, p.note, alt].filter(Boolean).join("\n") }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } };
+    }),
   });
+  syncRoute3d(map, d.route, profile, d.show3d);
   set("direct", line(d.fix && d.target ? greatCircle(d.fix, d.target) : []));
   set("track", line((d.recording ?? []).map((p) => [p[0], p[1]])));
 

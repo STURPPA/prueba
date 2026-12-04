@@ -6,6 +6,7 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 
 - **Mapa** MapLibre con satélite (por defecto, con nombres de lugares), oscuro, calles o topográfico; norte arriba o track arriba; centrar en el avión y zoom.
 - **Vista 3D tipo Google Earth**: relieve real (Terrain Tiles de AWS) con inclinación y sombreado; se activa o desactiva con el botón 3D.
+- **Ruta en 3D a su altitud**: con el 3D activo, la ruta se dibuja como una cinta elevada con una cortina hasta el suelo y un poste en cada punto. Asciende desde el aeródromo de salida (~400 ft/NM) hasta la altitud de crucero del plan, y en la STAR y la aproximación baja a la altitud publicada de cada punto («7000 FT+», «IAF · 4000 FT+», «FL130+»…) hasta la elevación del destino. Colores por fase: verde SID, magenta en ruta, ámbar STAR, rojo aproximación. Cada punto muestra «▲ altitud prevista». Lógica en `src/lib/route-profile.ts` y dibujo en `src/components/route-3d.ts`.
 - **Instrumentos**: GS, altitud GPS, TRK, BRG y distancia/ETE al destino, y estado del GPS.
 - **Direct-To** a cualquier aeródromo (buscador por OACI, nombre o ciudad) o a un punto tocado en el mapa.
 - **Cercanos**: los 20 aeródromos más próximos con distancia y rumbo, y D→ con un toque.
