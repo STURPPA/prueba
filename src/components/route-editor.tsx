@@ -12,6 +12,7 @@ import { useAirports } from "./use-airports";
 import { useRouteZones } from "./overlays-provider";
 import { openProcPicker, useAerodromeProcs } from "./proc-picker";
 import { Button } from "./sheet";
+import { chooseAirway, setAirwayLevel, useAirwayState } from "./airway-auto";
 import { IconClose, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
 
 const fmtTime = (hours: number) => {
@@ -137,6 +138,7 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
           </ol>
 
           <ProcButtons />
+          <AirwayPicker />
           <div className="grid grid-cols-2 gap-2">
             <Button variant="route" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onNavigate?.(); }}>
               {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
@@ -155,6 +157,54 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
       )}
       {sharing && <ShareRoute onClose={() => setSharing(false)} />}
     </div>
+  );
+}
+
+/** Aerovía entre la SID y la llegada: la elegida y las alternativas. */
+function AirwayPicker() {
+  const { route, replaceRoute } = useNav();
+  const st = useAirwayState();
+  if (!st) return null;
+  return (
+    <section className="space-y-2 rounded-xl bg-surface-2 p-3 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-semibold">Aerovía</span>
+        <div className="flex gap-1 rounded-lg bg-surface p-0.5 text-xs">
+          {(["low", "high"] as const).map((l) => (
+            <button key={l} onClick={() => setAirwayLevel(l)}
+              className={`rounded-md px-2 py-1 font-semibold ${st.level === l ? "bg-accent text-bg" : "text-muted"}`}>
+              {l === "low" ? "Bajas" : "Altas (FL245+)"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {st.loading ? <p className="text-muted">Buscando aerovías…</p> : st.options.length === 0 ? (
+        <p className="text-muted">No hay aerovías que unan estos puntos; la ruta va directa.</p>
+      ) : (
+        <ul className="space-y-1">
+          {st.options.map((o, i) => (
+            <li key={o.label}>
+              <button onClick={() => chooseAirway(route, replaceRoute, i)}
+                className={`flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left ${st.chosen === i ? "bg-route/15 ring-1 ring-route" : "bg-surface active:bg-surface-3"}`}>
+                <span className={`mt-1 size-3 shrink-0 rounded-full border-2 ${st.chosen === i ? "border-route bg-route" : "border-muted"}`} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-mono text-xs break-words">{o.label}</span>
+                  <span className="text-xs text-muted">{o.distNm} NM · {o.legs.map((l) => l.awy.replace(" ", "")).join(", ")}{i === 0 ? " · recomendada" : ""}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+          <li>
+            <button onClick={() => chooseAirway(route, replaceRoute, -1)}
+              className={`flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left ${st.chosen === -1 ? "bg-route/15 ring-1 ring-route" : "bg-surface active:bg-surface-3"}`}>
+              <span className={`size-3 shrink-0 rounded-full border-2 ${st.chosen === -1 ? "border-route bg-route" : "border-muted"}`} />
+              <span className="text-xs">Sin aerovía (directo)</span>
+            </button>
+          </li>
+        </ul>
+      )}
+      <p className="text-[11px] text-muted">Aerovías del AIP Chile (ENR 3). Revisa sentido, niveles y restricciones en la carta en ruta.</p>
+    </section>
   );
 }
 

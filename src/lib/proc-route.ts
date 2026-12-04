@@ -12,7 +12,7 @@ export function procPoints(p: AipProc): Wp[] {
 }
 
 /** Quita de la ruta los puntos que vinieron de procedimientos de esos tipos (para cambiarlos). */
-export const stripProcs = (route: Wp[], types: AipProc["type"][]) => route.filter((w) => !w.proc || !types.includes(w.proc));
+export const stripProcs = (route: Wp[], types: NonNullable<Wp["proc"]>[]) => route.filter((w) => !w.proc || !types.includes(w.proc));
 
 /**
  * Inserta un procedimiento en la ruta. SID: sale del aeródromo; STAR: termina en él;

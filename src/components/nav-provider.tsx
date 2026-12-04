@@ -24,7 +24,7 @@ export type Waypoint = LatLon & {
   /** Restricción o función del punto en un procedimiento (p. ej. «IAF · 6900 FT+»). */
   note?: string;
   /** Procedimiento del AIP del que viene el punto. */
-  proc?: "SID" | "STAR" | "IAC";
+  proc?: "SID" | "STAR" | "IAC" | "AWY";
 };
 
 export type TrackPoint = [lon: number, lat: number, altFt: number | null, time: number];
