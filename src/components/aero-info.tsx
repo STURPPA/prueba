@@ -19,10 +19,11 @@ const ago = (iso: string | null, now: number) => {
   return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.floor(m / 60)} h ${m % 60} min` : `hace ${Math.floor(m / 1440)} días`;
 };
 
+const fmtN = (v: string | null) => (!v ? "?" : /^\d{4}-\d\d-\d\dT/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(2, 4)} ${v.slice(11, 16)}Z` : v);
 const fmtUtc = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}Z` : "");
 
 /** METAR, TAF y NOTAM en vivo del aeródromo, con la última consulta guardada para usar sin conexión. */
-export function AeroInfo({ icao }: { icao: string }) {
+export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?: number }) {
   const key = `rumbo.aero.${icao}`;
   const [data, setData] = useState<AeroData | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "offline">("loading");
@@ -32,7 +33,8 @@ export function AeroInfo({ icao }: { icao: string }) {
   const load = useCallback(async () => {
     setState("loading");
     try {
-      const r = await fetch(`/api/aero/${icao}`, { cache: "no-store" });
+      const q = lat != null && lon != null ? `?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}` : "";
+      const r = await fetch(`/api/aero/${icao}${q}`, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
       const d = (await r.json()) as AeroData;
       setData(d);
@@ -42,7 +44,7 @@ export function AeroInfo({ icao }: { icao: string }) {
       setState("offline");
     }
     setNow(Date.now());
-  }, [icao, key]);
+  }, [icao, key, lat, lon]);
 
   useEffect(() => {
     setData(loadJSON<AeroData | null>(key, null)); // eslint-disable-line react-hooks/set-state-in-effect
@@ -95,12 +97,15 @@ export function AeroInfo({ icao }: { icao: string }) {
           <div className="rounded-xl bg-surface-2 p-3">
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-xs font-semibold text-muted">TAF</span>
+              {data.taf?.station && data.taf.station !== icao && (
+                <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[11px] font-semibold">más cercano: {data.taf.station} · {data.taf.distNm} NM</span>
+              )}
               <span className="ml-auto text-[11px] text-muted">{data.taf ? `emitido ${fmtUtc(data.taf.time)}` : ""}</span>
             </div>
             {data.taf ? (
               <pre className="font-mono text-xs whitespace-pre-wrap text-text/90">{formatTaf(data.taf.raw)}</pre>
             ) : (
-              <p className="text-sm text-muted">{failed("TAF") ? "No se pudo consultar el TAF." : "Este aeródromo no tiene TAF."}</p>
+              <p className="text-sm text-muted">{failed("TAF") ? "No se pudo consultar el TAF." : "No hay TAF de este aeródromo ni de uno cercano (45 NM)."}</p>
             )}
           </div>
 
@@ -114,14 +119,14 @@ export function AeroInfo({ icao }: { icao: string }) {
               )}
               {data.notams && data.notams.length > 0 && <span className="ml-auto text-xs text-accent">{showNotams ? "Ocultar ▴" : "Ver ▾"}</span>}
             </button>
-            {!data.notams && <p className="mt-1 text-sm text-muted">No se pudieron consultar los NOTAM. Revisa la DGAC antes de volar.</p>}
+            {!data.notams && <p className="mt-1 text-sm text-muted">No se pudieron consultar los NOTAM. Revisa IFIS de la DGAC (aipchile.dgac.gob.cl) antes de volar.</p>}
             {showNotams && data.notams && (
               <ul className="mt-2 space-y-2">
                 {data.notams.map((n, i) => (
                   <li key={`${n.id}-${i}`} className="rounded-lg bg-surface p-2">
                     <div className="mb-1 flex flex-wrap gap-x-2 text-[11px] text-muted">
                       <span className="font-mono font-semibold text-text">{n.id}</span>
-                      {(n.start || n.end) && <span>{n.start ?? "?"} → {n.end ?? "?"}</span>}
+                      {(n.start || n.end) && <span>{fmtN(n.start)} → {fmtN(n.end)}</span>}
                     </div>
                     <p className="font-mono text-xs break-words whitespace-pre-wrap">
                       {n.text.split(/(\bCLSD\b|\bCLOSED\b|\bU\/S\b|\bCERRAD[OA]\b)/).map((part, j) =>
@@ -133,7 +138,7 @@ export function AeroInfo({ icao }: { icao: string }) {
             )}
           </div>
           <p className="text-[11px] text-muted">
-            METAR y TAF: NOAA Aviation Weather Center. NOTAM: FAA NOTAM Search. Información de apoyo: confirma con la DGAC antes de volar.
+            METAR y TAF: NOAA Aviation Weather Center. NOTAM: {data.notamSource ?? "IFIS DGAC / FAA"}. Información de apoyo: confirma con la DGAC antes de volar.
             {data.fetchedAt && ` Consultado ${ago(data.fetchedAt, now)}.`}
           </p>
         </div>

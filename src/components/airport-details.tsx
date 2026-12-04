@@ -70,7 +70,7 @@ export function AirportInfo({ a }: { a: Airport }) {
           <p className="mt-1 text-xs whitespace-pre-line text-muted">{x.props.desc.replace(/\n\s+/g, " ")}</p>
         </details>
       ))}
-      {/^[A-Z]{4}$/.test(a.ident) && <AeroInfo icao={a.ident} />}
+      {/^[A-Z]{4}$/.test(a.ident) && <AeroInfo icao={a.ident} lat={a.lat} lon={a.lon} />}
       <AipCharts icao={a.ident} />
       <p className="text-xs text-muted">Datos de OurAirports. Verifica siempre con la publicación oficial (AIP) antes de volar.</p>
     </div>
