@@ -30,3 +30,9 @@ En Rumbo, arma la ruta (con SID, STAR o IAC si quieres) → «Plan para Flight S
 - Usa SimConnect, que viene incluido en el simulador; no hay que instalar nada en él.
 - Datos enviados 4 veces por segundo: latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical y velocidad indicada.
 - Puerto: 8765 (se cambia en `config.json`).
+
+## Si algo falla
+
+- La ventana ya no se cierra sola: muestra el error y espera una tecla.
+- Lo que muestra el puente queda en `puente.log`, y la instalación en `instalacion.log`, en la misma carpeta. Si algo no funciona, envía esos archivos.
+- Abre `iniciar.bat` desde la carpeta descomprimida, no desde dentro del .zip.

@@ -7,13 +7,27 @@
 //   node rumbo-puente.mjs --simular    datos de prueba, sin simulador (vuelo en círculo sobre Santiago)
 import http from "node:http";
 import os from "node:os";
-import { readFileSync, existsSync, writeFileSync } from "node:fs";
+import { readFileSync, existsSync, writeFileSync, appendFileSync } from "node:fs";
 import readline from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { WebSocketServer } from "ws";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// Todo lo que se muestra queda también en puente.log, para poder enviarlo si algo falla.
+const LOG = join(here, "puente.log");
+for (const k of ["log", "error"]) {
+  const orig = console[k].bind(console);
+  console[k] = (...a) => {
+    orig(...a);
+    try { appendFileSync(LOG, `[${new Date().toLocaleString()}] ${a.join(" ")}\n`); } catch { /* sin permiso de escritura */ }
+  };
+}
+process.on("uncaughtException", (e) => {
+  console.error("  Error:", e?.code === "EADDRINUSE" ? "el puerto ya está en uso (¿el puente ya está abierto en otra ventana?)" : e?.stack || e);
+  process.exit(1);
+});
 const config = existsSync(join(here, "config.json")) ? JSON.parse(readFileSync(join(here, "config.json"), "utf8")) : {};
 const PORT = Number(process.env.PORT || config.puerto || 8765);
 let RUMBO_URL = String(process.env.RUMBO_URL || config.rumboUrl || "").replace(/\/+$/, "");
