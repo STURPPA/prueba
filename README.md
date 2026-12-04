@@ -62,7 +62,7 @@ Los procedimientos (`public/data/aip-procs.json`) y los puntos (`public/data/aip
 
 ## Microsoft Flight Simulator 2020
 
-- `puente-msfs/` es un programa chico para el PC del simulador (Node.js + [node-simconnect](https://github.com/EvenAR/node-simconnect)). Lee por SimConnect latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical e IAS 4 veces por segundo y los envía por WebSocket en `ws://<PC>:8765/sim`.
+- `puente-msfs/` es un programa chico para el PC del simulador (Node.js + [node-simconnect](https://github.com/EvenAR/node-simconnect)). Lee por SimConnect latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical e IAS 5 veces por segundo y los envía por WebSocket en `ws://<PC>:8765/sim`.
 - En el mismo PC, Rumbo se conecta a `ws://localhost:8765/sim` (Perfil → «Microsoft Flight Simulator»). En el celular, el puente sirve Rumbo en `http://<IP del PC>:8765/simulador` (hace de intermediario con la dirección de Vercel), porque una página https no puede abrir un WebSocket sin cifrar a otro equipo de la red.
 - `iniciar.bat --simular` manda un avión de prueba sin el simulador.
 - Ruta → «Plan para Flight Simulator (.PLN)» exporta la ruta (con los puntos de SID, STAR e IAC como puntos de usuario) para cargarla en el planificador del simulador.

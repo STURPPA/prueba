@@ -28,7 +28,7 @@ En Rumbo, arma la ruta (con SID, STAR o IAC si quieres) → «Plan para Flight S
 ## Notas
 
 - Usa SimConnect, que viene incluido en el simulador; no hay que instalar nada en él.
-- Datos enviados 4 veces por segundo: latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical y velocidad indicada.
+- Datos enviados 5 veces por segundo: latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical y velocidad indicada.
 - Puerto: 8765 (se cambia en `config.json`).
 
 ## Si algo falla

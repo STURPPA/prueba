@@ -109,10 +109,12 @@ server.listen(PORT, "0.0.0.0", () => {
 
 // ---------- SimConnect ----------
 
-const DEF = 1, REQ = 1;
+const DEF = 1, REQ = 1, REQ_ONCE = 2;
+const EV_SIMSTART = 1, EV_FLIGHT = 2, EV_AIRCRAFT = 3, EV_PAUSE = 4;
 async function connectSim() {
   const { open, Protocol, SimConnectDataType, SimConnectPeriod, SimConnectConstants } = await import("node-simconnect");
   for (;;) {
+    let timers = [];
     try {
       const { recvOpen, handle } = await open("Rumbo", Protocol.KittyHawk);
       console.log(`  Conectado a ${recvOpen.applicationName}. Enviando datos a Rumbo.`);
@@ -129,25 +131,71 @@ async function connectSim() {
       ];
       for (const [name, unit] of vars) handle.addToDataDefinition(DEF, name, unit, SimConnectDataType.FLOAT64);
       handle.addToDataDefinition(DEF, "SIM ON GROUND", "bool", SimConnectDataType.INT32);
-      // 4 veces por segundo (cada 15 cuadros de simulación aprox.).
-      handle.requestDataOnSimObject(REQ, DEF, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SIM_FRAME, 0, 0, 15, 0);
-      handle.on("simObjectData", (r) => {
-        if (r.requestID !== REQ) return;
-        const d = r.data;
-        const lat = d.readFloat64(), lon = d.readFloat64(), altFt = d.readFloat64(), gsKt = d.readFloat64();
-        const trk = d.readFloat64(), hdg = d.readFloat64(), vsFpm = d.readFloat64(), iasKt = d.readFloat64();
-        const onGround = d.readInt32() === 1;
-        broadcast({ lat, lon, altFt, gsKt, trk: gsKt > 3 ? trk : hdg, hdg, vsFpm, iasKt, onGround, t: Date.now() });
+
+      // Pedir los datos en cada cuadro de simulación. Se vuelve a pedir al cargar un vuelo
+      // o un avión, porque el simulador puede cortar la suscripción al pasar del menú al vuelo.
+      const request = (why) => {
+        handle.requestDataOnSimObject(REQ, DEF, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.SIM_FRAME, 0, 0, 0, 0);
+        if (why) console.log(`  Pidiendo datos al simulador (${why}).`);
+      };
+      request("inicio");
+      handle.subscribeToSystemEvent(EV_SIMSTART, "SimStart");
+      handle.subscribeToSystemEvent(EV_FLIGHT, "FlightLoaded");
+      handle.subscribeToSystemEvent(EV_AIRCRAFT, "AircraftLoaded");
+      handle.subscribeToSystemEvent(EV_PAUSE, "Pause");
+      handle.on("event", (e) => {
+        if (e.clientEventId === EV_SIMSTART) request("comenzó el vuelo");
+        else if (e.clientEventId === EV_FLIGHT) request("vuelo cargado");
+        else if (e.clientEventId === EV_AIRCRAFT) request("avión cargado");
+        else if (e.clientEventId === EV_PAUSE) console.log(e.data ? "  Simulador en pausa." : "  Simulador en marcha.");
       });
+      handle.on("exception", (e) => console.log(`  Aviso de SimConnect: ${e.exceptionName} (dato ${e.index})`));
+
+      let lastData = 0, count = 0, lastSent = 0, readError = false;
+      handle.on("simObjectData", (r) => {
+        if (r.requestID !== REQ && r.requestID !== REQ_ONCE) return;
+        try {
+          const d = r.data;
+          const lat = d.readFloat64(), lon = d.readFloat64(), altFt = d.readFloat64(), gsKt = d.readFloat64();
+          const trk = d.readFloat64(), hdg = d.readFloat64(), vsFpm = d.readFloat64(), iasKt = d.readFloat64();
+          const onGround = d.readInt32() === 1;
+          const now = Date.now();
+          lastData = now;
+          count++;
+          last = { lat, lon, altFt, gsKt, trk: gsKt > 3 ? trk : hdg, hdg, vsFpm, iasKt, onGround, t: now };
+          // A Rumbo, 5 veces por segundo como máximo.
+          if (now - lastSent >= 200) { lastSent = now; broadcast(last); }
+        } catch (e) {
+          if (!readError) console.log("  No se pudieron leer los datos del simulador:", e.message);
+          readError = true;
+        }
+      });
+
+      // Si dejan de llegar datos, volver a pedirlos (una vez y la suscripción completa).
+      timers.push(setInterval(() => {
+        if (Date.now() - lastData > 2000) {
+          handle.requestDataOnSimObject(REQ_ONCE, DEF, SimConnectConstants.OBJECT_ID_USER, SimConnectPeriod.ONCE, 0, 0, 0, 0);
+          request();
+        }
+      }, 2000));
+      // Resumen cada 10 s en la ventana y en puente.log.
+      timers.push(setInterval(() => {
+        const l = last;
+        console.log(`  ${count} datos en 10 s · ${l ? `${l.lat.toFixed(4)}, ${l.lon.toFixed(4)} · ${Math.round(l.altFt)} ft · ${Math.round(l.gsKt)} kt · ${l.onGround ? "en tierra" : "en vuelo"}` : "sin posición"} · ${wss.clients.size} Rumbo conectado(s)`);
+        count = 0;
+      }, 10000));
+
       await new Promise((resolve) => {
         handle.on("quit", resolve);
         handle.on("close", resolve);
-        handle.on("error", resolve);
+        handle.on("error", (e) => { console.log("  Error de conexión con el simulador:", e?.message ?? e); resolve(); });
       });
-      console.log("  El simulador se cerró. Esperando que vuelva a abrirse…");
+      console.log("  Se perdió la conexión con el simulador. Reintentando…");
     } catch {
       if (simState !== "sin-simulador") console.log("  Esperando a Microsoft Flight Simulator… (ábrelo y entra a un vuelo)");
       simState = "sin-simulador";
+    } finally {
+      timers.forEach(clearInterval);
     }
     await new Promise((r) => setTimeout(r, 5000));
   }
