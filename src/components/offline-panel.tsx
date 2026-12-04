@@ -114,7 +114,7 @@ export function OfflinePanel({ onClose, getBounds }: { onClose: () => void; getB
     return ids.length > 1 ? `Ruta ${ids[0]} → ${ids[ids.length - 1]}` : `Alrededor de ${ids[0] ?? "destino"}`;
   };
   const mapStep = (a: MapArea) => ({
-    label: "mapa", fn: (s: AbortSignal, p: (x: Progress) => void) => downloadMap({ area: a, style, maxZ, terrain, label: mapLabel() }, s, p),
+    label: "mapa", fn: (s: AbortSignal, p: (x: Progress) => void) => downloadMap({ area: a, style, maxZ, terrain, label: mapLabel(), airports: routePts.filter((w) => "ident" in w && !!w.ident && /^[A-Z]{4}$/.test(w.ident) && !("proc" in w && w.proc)) }, s, p),
   });
   const appStep = { label: "app y datos", fn: downloadApp };
   const chartsStep = (icaos: string[] | "all") => ({ label: "cartas", fn: (s: AbortSignal, p: (x: Progress) => void) => downloadCharts(icaos, s, p) });

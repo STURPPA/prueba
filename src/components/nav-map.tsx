@@ -11,7 +11,7 @@ import type { ExpressionSpecification } from "@maplibre/maplibre-gl-style-spec";
 import { loadAirports, type Airport } from "@/lib/airports";
 import { loadAipPoints, type GeoChart } from "@/lib/aip";
 import { useChartOverlay } from "./use-chart-overlay";
-import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD } from "@/lib/map-styles";
+import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD, AEROWAY_SOURCE, aerowayLayers } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 
 export type NavMapHandle = {
@@ -328,6 +328,9 @@ function addOverlays(map: MLMap, satellite: boolean) {
       },
     });
   }
+  // Pistas, rodajes y plataformas (OpenStreetMap) al acercarse a un aeródromo.
+  map.addSource("aw", AEROWAY_SOURCE);
+  for (const l of aerowayLayers("aw")) map.addLayer(l);
   map.addSource("airports", { type: "geojson", data: empty });
   map.addSource("route", { type: "geojson", data: empty });
   map.addSource("route-pts", { type: "geojson", data: empty });

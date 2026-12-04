@@ -1,7 +1,7 @@
 // Modo sin conexión: descarga la app, los datos, las cartas y el mapa de fondo al teléfono
 // (Cache API). El service worker (public/sw.js) los sirve cuando no hay señal.
 import type { MapStyleId } from "@/components/nav-provider";
-import { DEM_SOURCE, MAP_STYLES } from "./map-styles";
+import { AEROWAY_TILEJSON, DEM_SOURCE, MAP_STYLES } from "./map-styles";
 
 export type PackKind = "app" | "charts" | "map";
 export type OfflinePack = {
@@ -298,13 +298,23 @@ async function resolveStyle(style: MapStyleId, signal: AbortSignal): Promise<Res
   return { templates, extra, fonts: [...fonts], glyphs: json.glyphs };
 }
 
+/** Teselas de rodajes: alrededor de cada aeródromo, o toda la zona si es chica. */
+export function aerowayTiles(area: MapArea, airports: LatLon[]): [number, number, number][] {
+  const out = airports.flatMap((p) => tilesFor({ kind: "route", points: [p], bufferNm: 2.5 }, 12, 14));
+  if (area.kind === "bounds") {
+    const all = tilesFor(area, 12, 14);
+    if (all.length <= 400) out.push(...all);
+  }
+  return out;
+}
+
 function tileUrl(template: string, [z, x, y]: [number, number, number]) {
   // Mismo reparto de subdominios que MapLibre (si la plantilla trae varios).
   return template.replace("{z}", String(z)).replace("{x}", String(x)).replace("{y}", String(y));
 }
 
 export async function downloadMap(
-  opts: { area: MapArea; style: MapStyleId; maxZ: number; terrain: boolean; label: string },
+  opts: { area: MapArea; style: MapStyleId; maxZ: number; terrain: boolean; label: string; airports?: LatLon[] },
   signal: AbortSignal, onProgress?: OnProgress,
 ) {
   await askPersist();
@@ -331,6 +341,22 @@ export async function downloadMap(
   }
   if (terrain) {
     for (const tile of tilesFor(area, MIN_Z, demMaxZ(maxZ))) jobs.push({ url: tileUrl(DEM_SOURCE.tiles[0], tile), skipIfCached: false });
+  }
+  // Calles de rodaje y pistas (zoom 12–14) alrededor de los aeródromos del área.
+  try {
+    const tj = await (await fetch(AEROWAY_TILEJSON, { signal })).json() as { tiles?: string[] };
+    await runJobs(base, [{ url: AEROWAY_TILEJSON }], signal);
+    if (tj.tiles?.[0]) {
+      const seen = new Set<string>();
+      const tiles = aerowayTiles(area, opts.airports ?? []);
+      for (const t of tiles) {
+        const url = tileUrl(tj.tiles[0], t);
+        const key = tileKey(url);
+        if (!seen.has(key)) { seen.add(key); jobs.push({ url, key }); }
+      }
+    }
+  } catch (e) {
+    if (signal.aborted) throw e;
   }
   if (jobs.length > MAX_TILES) throw new Error(`Son ${jobs.length} teselas; el máximo es ${MAX_TILES}. Baja el zoom o achica el área.`);
 
