@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { MapScreen } from "./map-screen";
 import { TabBar } from "./tab-bar";
 import { ProcedurePrompt } from "./proc-picker";
+import { Welcome } from "./welcome";
 
 /** El mapa vive en el layout para no recrearse al cambiar de pestaña. */
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -16,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <TabBar />
       <ProcedurePrompt />
+      <Welcome />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { simBridgeUrl, useNav } from "./nav-provider";
 import { OfflinePanel, useOfflinePacks, useOnline } from "./offline-panel";
 import { formatBytes } from "@/lib/offline";
+import { ModeSwitch } from "./welcome";
 
 export function ProfileSettings() {
   const { settings, updateSettings, status } = useNav();
@@ -11,8 +12,11 @@ export function ProfileSettings() {
   const packs = useOfflinePacks();
   const online = useOnline();
   const total = packs.reduce((s, p) => s + p.bytes, 0);
+  const simMode = settings.mode === "sim";
   return (
     <div className="space-y-4 p-4">
+      <ModeSwitch />
+      {!simMode && <>
       <button onClick={() => setOffline(true)} className="flex w-full items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 text-left active:bg-surface-3">
         <span>
           <span className="block font-medium">Usar sin conexión</span>
@@ -38,18 +42,18 @@ export function ProfileSettings() {
           <span className="text-muted">{({ off: "Apagado", searching: "Buscando", ok: "Activo", denied: "Sin permiso", error: "No disponible", demo: "Simulado", sim: "Flight Simulator", simwait: "Esperando el simulador" } as const)[status]}</span>
         </div>
       </section>
+      </>}
 
+      {simMode && (
       <section className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
-        <label className="flex items-center justify-between gap-4 px-4 py-3">
+        <div className="flex items-center justify-between gap-4 px-4 py-3">
           <span>
             <span className="block font-medium">Microsoft Flight Simulator</span>
-            <span className="block text-xs text-muted">Usa la posición, altitud, rumbo y velocidad del avión del simulador en vez del GPS. Necesita el puente abierto en el PC del simulador.</span>
+            <span className="block text-xs text-muted">La posición, altitud, rumbo y velocidad vienen del simulador a través del puente en el PC.</span>
           </span>
-          <input type="checkbox" className="size-5 shrink-0 accent-[var(--color-accent)]" checked={settings.sim}
-            onChange={(e) => updateSettings({ sim: e.target.checked, demo: e.target.checked ? false : settings.demo })} />
-        </label>
-        {settings.sim && (
-          <div className="space-y-2 px-4 py-3 text-sm">
+          <span className={`shrink-0 text-sm font-semibold ${status === "sim" ? "text-good" : "text-warn"}`}>{status === "sim" ? "Conectado" : "Esperando"}</span>
+        </div>
+        <div className="space-y-2 px-4 py-3 text-sm">
             <label className="block">
               <span className="text-xs text-muted">Dirección del PC del simulador (vacío = automático)</span>
               <input value={settings.simUrl} onChange={(e) => updateSettings({ simUrl: e.target.value })} placeholder="automático"
@@ -61,19 +65,19 @@ export function ProfileSettings() {
               <p className="text-xs text-warn">El navegador no deja que una página segura (https) se conecte a otro equipo de la wifi. En el celular, abre la dirección que muestra el puente (…:8765/simulador).</p>
             )}
           </div>
-        )}
         <div className="space-y-1 px-4 py-3 text-xs text-muted">
           <p><a href="/puente-msfs.zip" download className="font-semibold text-accent">Descargar el puente para el PC (.zip)</a></p>
           <p>1. Instala Node.js (versión LTS) desde nodejs.org. 2. Descomprime el .zip y abre <b>iniciar.bat</b>. 3. Abre el simulador y entra a un vuelo.</p>
-          <p>En el mismo PC, activa esta opción y listo. En el celular, abre la dirección que muestra el puente (por ejemplo http://192.168.1.20:8765/simulador), con el celular en la misma wifi.</p>
+          <p>En el mismo PC no hay que hacer nada más. En el celular, abre la dirección que muestra el puente (por ejemplo http://192.168.1.20:8765/simulador), con el celular en la misma wifi.</p>
           <p>Para cargar tu ruta en el simulador: Ruta → «Plan para Flight Simulator (.PLN)» y ábrelo en el planificador del simulador (Cargar/Load).</p>
         </div>
       </section>
+      )}
 
-      <section className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
+      {!simMode && <section className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-muted">
         <p className="mb-2 font-medium text-text">Instalar en el teléfono</p>
         <p>En iPhone: botón Compartir → «Añadir a pantalla de inicio». En Android: menú ⋮ → «Instalar app». Para volar sin señal, descarga antes lo que necesites en «Usar sin conexión».</p>
-      </section>
+      </section>}
 
       <section className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
         <p className="font-semibold text-warn">Aviso importante</p>

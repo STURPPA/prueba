@@ -66,9 +66,19 @@ export type Settings = {
   sim: boolean;
   /** Dirección del puente; vacía = automática. */
   simUrl: string;
+  /** Modo de uso elegido en la bienvenida: vuelo real o Flight Simulator. null = aún no elegido. */
+  mode: AppMode | null;
+  /** Mostrar la bienvenida (elegir modo) cada vez que se abre la app. */
+  askMode: boolean;
 };
 
+export type AppMode = "nav" | "sim";
+
 type NavState = {
+  /** Ya se leyó lo guardado en el dispositivo. */
+  hydrated: boolean;
+  /** Cambia entre vuelo real y simulador (y la fuente de posición). */
+  setMode: (mode: AppMode) => void;
   fix: Fix | null;
   status: GpsStatus;
   target: Waypoint | null;
@@ -101,7 +111,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "" };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -125,7 +135,9 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     // La capa de aeródromos cambió de identificador: conservar las carpetas ocultas.
     saved.hiddenLayers = saved.hiddenLayers.map((h) => h.replace(/^finalcorto(?=::|$)/, "aerodromos-chile").replace(/::Aeródromos Chile @finalcorto\.xlsx$/, "::Aeródromos"));
     // Abierto desde el puente del simulador (…/?sim=1): activar Flight Simulator.
-    if (new URLSearchParams(location.search).get("sim") === "1") Object.assign(saved, { sim: true, demo: false });
+    if (new URLSearchParams(location.search).get("sim") === "1") Object.assign(saved, { sim: true, demo: false, mode: "sim" });
+    // El modo manda sobre la fuente de posición.
+    if (saved.mode) saved.sim = saved.mode === "sim";
     setSettings(saved);
     const rec = loadJSON<{ start: number; points: TrackPoint[] } | null>("rumbo.recording", null);
     if (rec) {
@@ -328,6 +340,10 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   const deleteFlight = useCallback((id: string) => setFlights((f) => f.filter((x) => x.id !== id)), []);
   const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);
+  const setMode = useCallback((mode: AppMode) => {
+    setSettings((s) => ({ ...s, mode, sim: mode === "sim", demo: mode === "sim" ? false : s.demo }));
+    try { sessionStorage.setItem("rumbo.modeChosen", "1"); } catch { /* sin almacenamiento */ }
+  }, []);
 
   const toTarget = useMemo(
     () => (fix && target ? { distNm: distanceNm(fix, target), brg: bearingDeg(fix, target) } : null),
@@ -342,7 +358,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   }, [toTarget, target, route]);
 
   const value: NavState = {
-    fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
+    hydrated, setMode, fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
     directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute,
     startRecording, stopRecording, deleteFlight, updateSettings,
   };

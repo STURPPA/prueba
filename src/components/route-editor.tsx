@@ -142,7 +142,7 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
               {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
             </Button>
             <Button onClick={() => setSharing(true)}>Enviar al celular</Button>
-            {route.length > 1 && (
+            {route.length > 1 && settings.mode === "sim" && (
               <Button onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
             )}
             <Button variant="ghost" onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>

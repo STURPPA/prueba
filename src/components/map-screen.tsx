@@ -126,7 +126,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
             </MapButton>
             <MapButton label="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={20} height={20} /></MapButton>
             <MapButton label="Windy" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={20} height={20} /></MapButton>
-            <MapButton label={online ? "Usar sin conexión" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={20} height={20} /></MapButton>
+            {settings.mode !== "sim" && <MapButton label={online ? "Usar sin conexión" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={20} height={20} /></MapButton>}
             <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={20} height={20} /></MapButton>
             <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={20} height={20} /></MapButton>
             <MapButton label="Centrar en el avión" active={follow} disabled={!fix}
@@ -235,6 +235,15 @@ export function MapScreen({ visible }: { visible: boolean }) {
             Puedes probar la app con el modo demo.
           </p>
           <Button className="mt-2 w-full" onClick={() => updateSettings({ demo: true })}>Activar modo demo</Button>
+        </div>
+      )}
+      {!fix && visible && nav.status === "simwait" && !panel && !gpsHintClosed && (
+        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl md:left-auto md:w-96 border border-accent/40 bg-surface/95 p-3 text-sm">
+          <p className="flex items-center gap-2 font-semibold">
+            <IconPlane width={18} height={18} /> Esperando el simulador
+            <button onClick={() => setGpsHintClosed(true)} className="ml-auto text-muted" aria-label="Cerrar aviso"><IconClose width={18} height={18} /></button>
+          </p>
+          <p className="mt-1 text-muted">Abre el puente (iniciar.bat) en el PC del simulador y entra a un vuelo. Las instrucciones y la descarga están en <a href="/perfil" className="text-accent">Perfil</a>.</p>
         </div>
       )}
       </div>
