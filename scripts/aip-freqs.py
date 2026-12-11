@@ -65,8 +65,9 @@ for p in pdf.pages:
                 if f: cur["svc"].append({"ser": ser, "label": LABEL[ser], "call": re.sub(r"\s+", " ", r[2]), "freqs": f, "hr": re.sub(r"\s+", " ", r[4])})
             elif r[0] and not any(r[1:]) and r[0].startswith("HR SER"):
                 cur["notes"].append(re.sub(r"\s+", " ", r[0]))
+HOURS = {"SCTB": "HR SER", "SCGZ": "HR SER", "SCCI": "H24", "SCRM": "HR SER", "SCON": "HR SER"}
 for icao, rows in OVERRIDE.items():
-    ads[icao]["svc"] = [{"ser": s, "label": LABEL[s], "call": c, "freqs": f, "hr": ""} for s, c, f in rows]
+    ads[icao]["svc"] = [{"ser": s, "label": LABEL[s], "call": c, "freqs": f, "hr": HOURS[icao]} for s, c, f in rows]
 out = {k: {"svc": v["svc"], "notes": v["notes"]} for k, v in ads.items() if v["svc"] and k != "SCEZ"}
 json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
 print(OUT, len(out), "aeródromos")

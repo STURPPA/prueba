@@ -10,6 +10,7 @@ import { altInside, zoneLimits } from "@/lib/zone-limits";
 import { legTerrain, minSafeAlt, terrainRule, type LegTerrain } from "@/lib/terrain";
 import { loadAipPoints, mainFreq, searchAipPoints, type AipPoint } from "@/lib/aip";
 import { useAipFreqs } from "./use-aip-runways";
+import { ServiceHours } from "./service-hours";
 import type { WindsResponse } from "@/app/api/winds/route";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
@@ -250,7 +251,8 @@ function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onO
   const { airports } = useAirports();
   const airport = useMemo(() => (icao ? airports?.find((x) => x.ident === icao) : undefined), [airports, icao]);
   const chile = !!icao && /^SC[A-Z0-9]{2}$/.test(icao);
-  const freq = mainFreq(useAipFreqs(icao));
+  const freqData = useAipFreqs(icao);
+  const freq = mainFreq(freqData);
   return (
     <div className="rounded-xl bg-surface-2 p-2.5">
       <div className="flex items-center gap-1.5">
@@ -261,6 +263,7 @@ function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onO
       {w.ident && w.name !== w.ident && <p className="truncate text-xs text-muted">{w.name}</p>}
       <BestRunwayLine a={airport} metarRaw={aero.data?.metar?.raw} />
       {freq && <p className="mt-0.5 truncate text-[11px] text-muted">{freq.ser} <span className="font-mono text-text">{freq.freqs[0]}</span></p>}
+      {freq && <p className="truncate text-[11px]"><ServiceHours data={freqData} at={w} compact /></p>}
       {icao && onOpenAirport && (
         <div className="mt-2 grid grid-cols-2 gap-1.5">
           <button onClick={() => onOpenAirport(icao, "clima")} className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-surface text-xs font-semibold text-accent active:bg-surface-3">

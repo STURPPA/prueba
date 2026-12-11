@@ -14,6 +14,7 @@ import { CtrVfrMinima, RunwayWind } from "./runway-wind";
 import { SunInfo } from "./sun-info";
 import { TransitionInfo } from "./transition-info";
 import { useAipFreqs, useAipRunways } from "./use-aip-runways";
+import { ServiceHours } from "./service-hours";
 import { declaredFor } from "@/lib/aip";
 
 export function AirportTitle({ a }: { a: Airport }) {
@@ -148,12 +149,13 @@ function InfoTab({ a }: { a: Airport }) {
       {aipFreqs ? (
         <section>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Frecuencias <span className="normal-case tracking-normal">· oficiales del AIP (ENR 4.1)</span></h3>
+          <p className="mb-1.5 text-sm"><ServiceHours data={aipFreqs} at={a} /></p>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">
             {aipFreqs.svc.map((s, i) => (
               <li key={i} className="flex items-center justify-between gap-3 px-3 py-2.5">
                 <span className="min-w-0">
                   <span className="block">{s.label}</span>
-                  {(s.call || (s.hr && s.hr !== "H24")) && <span className="block truncate text-xs text-muted">{[s.call, s.hr && s.hr !== "H24" ? s.hr : ""].filter(Boolean).join(" · ")}</span>}
+                  {s.call && <span className="block truncate text-xs text-muted">{[s.call, /^(H24|HR SER)?$/.test(s.hr) ? "" : s.hr].filter(Boolean).join(" · ")}</span>}
                 </span>
                 <span className="shrink-0 text-right font-mono text-base leading-tight">
                   {s.freqs.map((f) => <span key={f} className={`block ${f.endsWith("121.500") ? "text-xs text-muted" : ""}`}>{f.endsWith("121.500") ? `${f} emerg.` : f}</span>)}
