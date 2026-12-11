@@ -112,11 +112,16 @@ export function CtrVfrMinima({ a, metarRaw }: { a: Airport; metarRaw: string | n
   const lowCeil = m.ceilingFt != null && m.ceilingFt < 1500;
   const lowVis = m.visM != null && m.visM < 5000;
   if (!lowCeil && !lowVis) return null;
+  // VFR especial (ENR 1.2, punto 9): aviones con visibilidad ≥ 2000 m y techo ≥ 1150 ft.
+  const svfr = (m.visM == null || m.visM >= 2000) && (m.ceilingFt == null || m.ceilingFt >= 1150);
   return (
     <p className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs">
       <span className="font-semibold text-warn">Bajo mínimos VFR de CTR: </span>
       {[lowCeil && `techo ${m.ceilingFt} ft (mín. 1500)`, lowVis && `visibilidad ${m.vis} (mín. 5 km)`].filter(Boolean).join(" y ")}.
       {" "}{towered ? "Este aeródromo tiene torre: " : "Si está dentro de una CTR, "}para despegar, aterrizar o entrar al circuito en VFR se necesita autorización del control (AIP Chile ENR 1.2, punto 2).
+      {" "}{svfr
+        ? "Las condiciones alcanzan para VFR especial (visibilidad 2000 m y techo 1150 ft para aviones), solo para entrar o salir de la CTR, de día y con autorización (ENR 1.2, punto 9)."
+        : "Tampoco alcanza para VFR especial (aviones: visibilidad 2000 m y techo 1150 ft, ENR 1.2 punto 9)."}
     </p>
   );
 }

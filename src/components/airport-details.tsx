@@ -15,6 +15,7 @@ import { SunInfo } from "./sun-info";
 import { TransitionInfo } from "./transition-info";
 import { useAipFreqs, useAipRunways } from "./use-aip-runways";
 import { ServiceHours } from "./service-hours";
+import { AIP_SUP } from "@/lib/aip-sup";
 import { declaredFor } from "@/lib/aip";
 
 export function AirportTitle({ a }: { a: Airport }) {
@@ -107,6 +108,11 @@ function InfoTab({ a }: { a: Airport }) {
       {/CLSD/.test(dgacVal("Uso") ?? "") && (
         <p className="rounded-xl border border-bad/40 bg-bad/10 px-3 py-2 text-sm font-semibold text-bad">Aeródromo cerrado según la DGAC (uso: {dgacVal("Uso")}).</p>
       )}
+      {(AIP_SUP[a.ident] ?? []).map((sup) => (
+        <p key={sup.id} className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
+          <span className="font-semibold text-warn">{sup.id}:</span> {sup.text}
+        </p>
+      ))}
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Elevación" value={elevFt != null ? `${elevFt} ft` : "—"} />
         <Stat label="Distancia" value={fix ? `${distanceNm(fix, a).toFixed(1)} nm` : "—"} />
