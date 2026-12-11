@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNav, type GpsStatus } from "./nav-provider";
 import { fmt3, formatEte } from "@/lib/geo";
 import { showCourse } from "@/lib/magnetic";
+import { phaseLabel } from "@/lib/flight-stats";
 
 const STATUS: Record<GpsStatus, { label: string; color: string }> = {
   off: { label: "GPS", color: "bg-muted" },
@@ -54,6 +55,7 @@ export function InstrumentBar() {
           <span className={`inline-block size-2 rounded-full ${stale ? "bg-warn" : s.color}`} />
           {stale ? "GPS sin señal" : s.label}
           {fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
+          {!stale && fix?.gsKt != null && <span className="font-semibold">· {phaseLabel(fix.gsKt)}</span>}
         </span>
         {target ? (
           <span className="truncate font-medium text-route">→ {target.ident ?? target.name}{target.note && <span className="ml-1.5 font-mono text-warn">{target.note}</span>}</span>
