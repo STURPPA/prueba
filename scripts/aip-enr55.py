@@ -119,5 +119,18 @@ for name, c, up, r in BALLOONS:
     out.append({"name": f"Globo cautivo · {name}", "upper": up, "lower": "SFC", "user": None, "remarks": rem,
                 "ring": circle(c, max(r or 0.5, 0.1), 32), "detail": None})
 
+# Globos sonda meteorológicos (ENR 5.3.1): punto de lanzamiento y hora; se dibuja 1 NM como referencia.
+RADIOSONDES = [
+    ("Antofagasta", (-(70 + 26 / 60 + 44 / 3600), -(23 + 27 / 60 + 19 / 3600)), "DLY 1130 UTC", "90.000 FT"),
+    ("Isla de Pascua", (-(109 + 26 / 60), -(27 + 10 / 60)), "DLY 2330 UTC", "90.000 FT"),
+    ("Puerto Montt", (-(73 + 5 / 60), -(41 + 25 / 60)), "DLY 1130-1145 UTC", "90.000 FT AGL"),
+    ("Punta Arenas", (-(70 + 50 / 60 + 35 / 3600), -(53 + 0 / 60 + 22 / 3600)), "DLY 1130 UTC", "100.000 FT"),
+    ("Santo Domingo", (-(71 + 36 / 60 + 54 / 3600), -(33 + 39 / 60 + 25 / 3600)), "DLY 1130 y 2330 UTC (lanzamiento 80 m NW THR 23)", "90.000 FT"),
+]
+for name, c, hr, up in RADIOSONDES:
+    out.append({"name": f"Globo sonda · {name}", "upper": up, "lower": "GND", "user": None,
+                "remarks": f"Lanzamiento de globo sonda meteorológico {hr}. Punto de lanzamiento; se dibuja 1 NM como referencia.", "src": "ENR 5.3.1",
+                "ring": circle(c, 1, 32), "detail": None})
+
 json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))
 print(len(out), "zonas,", sum(1 for z in out if z["ring"]), "con geometría")

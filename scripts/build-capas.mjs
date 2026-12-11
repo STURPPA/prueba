@@ -107,7 +107,7 @@ function addAipEnr55(o) {
     if (!z.ring) continue;
     const desc = [
       `Límite superior: ${z.upper}`, `Límite inferior: ${z.lower}`,
-      ...(z.user ? [`Explotador: ${z.user}`] : []), ...(z.remarks ? [z.remarks] : []), "Fuente: AIP Chile ENR 5.5.",
+      ...(z.user ? [`Explotador: ${z.user}`] : []), ...(z.remarks ? [z.remarks] : []), `Fuente: AIP Chile ${z.src ?? "ENR 5.5"}.`,
     ].join("\n");
     o.data.features.push({
       type: "Feature",
