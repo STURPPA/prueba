@@ -96,7 +96,8 @@ export function FlightLog() {
         {recording && recordingStart ? (
           <>
             <p className="font-semibold text-bad">● Grabando desde las {new Date(recordingStart).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</p>
-            <p className="mb-3 text-sm text-muted">{recording.length} puntos registrados</p>
+            <p className="text-sm text-muted">{recording.length} puntos registrados</p>
+            <p className="mb-3 text-sm text-muted">Deja Rumbo abierta y la pantalla encendida: si la bloqueas o cambias de app, la grabación se pausa.</p>
             <Button variant="danger" className="w-full" onClick={stopRecording}>Detener y guardar</Button>
           </>
         ) : (

@@ -180,6 +180,8 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   const acceptFix = useCallback((next: Fix) => {
     const prev = lastFix.current;
+    // Posición gruesa (por antenas o Wi-Fi, ±100 m o peor) justo después de una buena: es un salto, se ignora.
+    if (next.accuracyM != null && next.accuracyM > BAD_ACCURACY_M && prev && (prev.accuracyM ?? 0) <= BAD_ACCURACY_M && next.time - prev.time < 15000) return;
     // Si el GPS no entrega velocidad o rumbo, los derivamos del fix anterior.
     if (prev && (next.gsKt == null || next.trk == null)) {
       const dt = (next.time - prev.time) / 3600000;
@@ -195,8 +197,10 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setRecording((rec) => {
       if (!rec) return rec;
       const last = rec[rec.length - 1];
-      if (last && next.time - last[3] < 2000) return rec;
-      if (last && distanceNm({ lon: last[0], lat: last[1] }, next) < 0.02) return rec;
+      if (last && next.time - last[3] < 1000) return rec;
+      // A la traza solo entran posiciones de GPS precisas.
+      if (next.accuracyM != null && next.accuracyM > RECORD_ACCURACY_M) return rec;
+      if (last && distanceNm({ lon: last[0], lat: last[1] }, next) < 0.003) return rec;
       return [...rec, [round5(next.lon), round5(next.lat), next.altFt == null ? null : Math.round(next.altFt), next.time]];
     });
   }, []);
@@ -222,8 +226,9 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
           lat: c.latitude,
           lon: c.longitude,
           altFt: c.altitude == null ? null : c.altitude * M_TO_FT,
-          gsKt: c.speed == null || Number.isNaN(c.speed) ? null : c.speed * MS_TO_KT,
-          trk: c.heading == null || Number.isNaN(c.heading) ? null : c.heading,
+          // iOS entrega -1 cuando no sabe la velocidad o el rumbo.
+          gsKt: c.speed == null || Number.isNaN(c.speed) || c.speed < 0 ? null : c.speed * MS_TO_KT,
+          trk: c.heading == null || Number.isNaN(c.heading) || c.heading < 0 ? null : c.heading,
           accuracyM: c.accuracy,
           time: p.timestamp,
         });
@@ -323,6 +328,29 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     [route],
   );
 
+  // Mientras se graba, la pantalla no se apaga: con la pantalla bloqueada el iPhone/iPad deja de dar posiciones a la app.
+  useEffect(() => {
+    if (!recordingStart || !("wakeLock" in navigator)) return;
+    let lock: WakeLockSentinel | null = null;
+    let alive = true;
+    const acquire = async () => {
+      try {
+        if (document.visibilityState === "visible" && !lock) {
+          lock = await navigator.wakeLock.request("screen");
+          lock.addEventListener("release", () => { lock = null; });
+          if (!alive) lock.release();
+        }
+      } catch { /* sin permiso o no soportado: seguimos */ }
+    };
+    acquire();
+    document.addEventListener("visibilitychange", acquire);
+    return () => {
+      alive = false;
+      document.removeEventListener("visibilitychange", acquire);
+      lock?.release();
+    };
+  }, [recordingStart]);
+
   const startRecording = useCallback(() => {
     setRecordingStart(Date.now());
     const f = lastFix.current;
@@ -374,6 +402,11 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
 }
+
+/** Peor que esto, la posición no viene del GPS sino de antenas o Wi-Fi. */
+const BAD_ACCURACY_M = 100;
+/** Precisión mínima para guardar un punto en la traza. */
+const RECORD_ACCURACY_M = 50;
 
 const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
 
