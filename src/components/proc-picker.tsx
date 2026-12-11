@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { loadAipProcs, procNote, procShortName, type AipProc } from "@/lib/aip";
 import { loadAirports, type Airport } from "@/lib/airports";
-import { buildRoute, stripProcs } from "@/lib/proc-route";
+import { buildRoute, procPoints, stripProcs } from "@/lib/proc-route";
+import { setProcPreview, type PreviewLine } from "@/lib/proc-preview";
 import { useNav } from "./nav-provider";
 import { Button } from "./sheet";
 import { IconClose } from "./icons";
@@ -117,6 +118,22 @@ function PickerModal({ ask, onClose, route, replaceRoute }: {
   const runways = [...new Set(pool.map(rwyOf).filter(Boolean) as string[])].sort();
   const byRwy = (l: AipProc[]) => (rwy ? l.filter((p) => !rwyOf(p) || rwyOf(p) === rwy) : l);
 
+  // Vista previa en el mapa: las opciones de la pista elegida y, destacada, la seleccionada.
+  const shown = ask.role === "dep" ? byRwy(procs.sid) : [...byRwy(procs.star), ...byRwy(procs.iac)];
+  const previewKey = `${ask.icao}|${ask.role}|${rwy}|${shown.length}|${[sid, star, iac].map((p) => (p ? pool.indexOf(p) : -1)).join(",")}|${airport ? 1 : 0}`;
+  useEffect(() => {
+    const apt = airport ? { lat: airport.lat, lon: airport.lon } : null;
+    const lines: PreviewLine[] = shown.map((p) => {
+      const pts = procPoints(p).map((w) => ({ lat: w.lat, lon: w.lon, ident: w.ident ?? w.name, note: w.note }));
+      const withApt = apt && airport ? (p.type === "SID" ? [{ ...apt, ident: airport.ident }, ...pts] : p.type === "STAR" ? [...pts, { ...apt, ident: airport.ident }] : pts) : pts;
+      return { name: procShortName(p), type: p.type, points: withApt, selected: p === sid || p === star || p === iac };
+    });
+    setProcPreview({ icao: ask.icao, airport: apt, lines });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey]);
+  // Al elegir o cancelar, el mapa vuelve a la ruta.
+  useEffect(() => () => setProcPreview(null), []);
+
   const apply = () => {
     let r = route.map(({ id: _id, ...w }) => w); // eslint-disable-line @typescript-eslint/no-unused-vars
     if (ask.role === "dep" && sid) r = buildRoute(sid, airport, stripProcs(r, ["SID"]), "append");
@@ -131,13 +148,14 @@ function PickerModal({ ask, onClose, route, replaceRoute }: {
   const chosen = ask.role === "dep" ? !!sid : !!(star || iac);
 
   return (
-    <div className="fixed inset-0 z-[55] flex items-end justify-center bg-black/60 md:items-center" onClick={onClose}>
-      <div className="pb-safe flex max-h-[85%] w-full flex-col rounded-t-2xl border border-line bg-surface md:max-w-lg md:rounded-2xl" onClick={(e) => e.stopPropagation()}
+    // Sin fondo oscuro: el mapa queda a la vista (y se puede mover) para comparar los procedimientos.
+    <div className="pointer-events-none fixed inset-0 z-[55] flex items-end justify-center md:items-stretch md:justify-end md:p-3">
+      <div className="pb-safe pointer-events-auto flex max-h-[50%] w-full flex-col rounded-t-2xl border border-line bg-surface shadow-2xl md:max-h-none md:w-[380px] md:rounded-2xl"
         role="dialog" aria-label={ask.role === "dep" ? `Elegir SID de ${ask.icao}` : `Elegir llegada a ${ask.icao}`}>
         <div className="flex shrink-0 items-start gap-3 px-4 pt-4 pb-2">
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold">{ask.role === "dep" ? `Salida de ${ask.icao}: elige una SID` : `Llegada a ${ask.icao}: STAR y aproximación`}</h2>
-            <p className="text-xs text-muted">{airport?.name ?? ""} · Puedes omitirlo y elegir después desde la ruta.</p>
+            <p className="text-xs text-muted">{airport?.name ?? ""} · Toca una opción para verla en el mapa y compárala con las demás antes de cargarla.</p>
           </div>
           <button onClick={onClose} className="rounded-full bg-surface-2 p-2 text-muted" aria-label="Cerrar"><IconClose width={18} height={18} /></button>
         </div>

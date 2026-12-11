@@ -26,6 +26,7 @@ import {
 import { OfflinePanel, useOnline } from "./offline-panel";
 import { EmergencyPanel } from "./emergency-panel";
 import { GlideChip, GlidePanel, glideGeo, useGlide } from "./glide";
+import { useProcPreview } from "@/lib/proc-preview";
 const WindyPanel = dynamic(() => import("./windy-panel").then((m) => m.WindyPanel), { ssr: false });
 const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: false });
 
@@ -50,6 +51,8 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const [gpsHintClosed, setGpsHintClosed] = useState(false);
   const glide = useGlide();
   const glideMap = useMemo(() => glideGeo(glide), [glide]);
+  // Mientras se mira la vista previa de una SID/STAR/IAC, el mapa no sigue al avión y el panel de ruta del celular se esconde.
+  const previewing = !!useProcPreview();
 
   // Ruta recibida por enlace o código QR (/?ruta=...).
   useEffect(() => {
@@ -72,7 +75,9 @@ export function MapScreen({ visible }: { visible: boolean }) {
     const replaced = !!firstId && !!prevFirst.current && firstId !== prevFirst.current && routeLen > 1;
     prevLen.current = routeLen;
     prevFirst.current = firstId;
-    if ((grew || replaced) && (!fix || !follow)) mapRef.current?.fitTo(nav.route);
+    // Durante la vista previa de un procedimiento manda su encuadre; al cerrarla el mapa vuelve a la ruta.
+    if ((grew || replaced) && (!fix || !follow) && !previewing) mapRef.current?.fitTo(nav.route);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeLen, firstId, nav.route, fix, follow]);
 
   const importRoute = async (wps: Omit<Waypoint, "id">[]) => {
@@ -118,7 +123,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       <div className="relative min-w-0 flex-1">
       <NavMap
         ref={mapRef}
-        follow={follow}
+        follow={follow && !previewing}
         trackUp={trackUp}
         onUserPan={() => setFollow(false)}
         onSelectAirport={(a) => setPanel({ kind: "airport", airport: a })}
@@ -264,7 +269,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
       {panel?.kind === "direct" && <DirectToPanel onClose={() => { setPanel(null); setFollow(true); }} onPick={pickAirport} />}
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
-      {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} onOpenAirport={openAirport} />}
+      {panel?.kind === "route" && <div className={previewing ? "hidden" : "contents"}><RoutePanel onClose={() => setPanel(null)} onOpenAirport={openAirport} /></div>}
       {panel?.kind === "sos" && <EmergencyPanel onClose={() => setPanel(null)} onDirect={() => { setPanel(null); setFollow(true); }} />}
       {panel?.kind === "glide" && <GlidePanel g={glide} onClose={() => setPanel(null)} onDirect={(a) => { directTo(toWaypoint(a)); setPanel(null); setFollow(true); }} />}
       {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}

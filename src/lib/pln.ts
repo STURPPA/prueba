@@ -1,6 +1,7 @@
 // Exporta la ruta de Rumbo como plan de vuelo .PLN de Microsoft Flight Simulator 2020.
 import type { Waypoint } from "@/components/nav-provider";
 import { loadAllAirports } from "./airports";
+import { pointCruise } from "./leg-alt";
 
 const ICAO = /^[A-Z0-9]{4}$/;
 
@@ -39,11 +40,13 @@ export async function buildPln(route: Waypoint[], cruiseFt: number): Promise<{ n
     return id;
   };
 
+  // Con altitud por tramo, cada punto lleva la altitud del tramo más alto que lo toca.
+  const at = pointCruise(route, cruiseFt);
   const wps = route.map((w, i) => {
     const a = (i === 0 && dep) || (i === route.length - 1 && dest) ? apt(w) : undefined;
     const id = a ? a.ident : idOf(w, i);
     if (a) used.add(a.ident);
-    const alt = a ? (a.elevFt ?? 0) : cruiseFt;
+    const alt = a ? (a.elevFt ?? 0) : at[i];
     const lines = [
       `        <ATCWaypoint id="${xml(id)}">`,
       `            <ATCWaypointType>${a ? "Airport" : "User"}</ATCWaypointType>`,
@@ -63,7 +66,7 @@ export async function buildPln(route: Waypoint[], cruiseFt: number): Promise<{ n
         <Title>${xml(depId)} to ${xml(destId)}</Title>
         <FPType>VFR</FPType>
         <RouteType>Direct</RouteType>
-        <CruisingAlt>${Math.round(cruiseFt)}.000</CruisingAlt>
+        <CruisingAlt>${Math.round(Math.max(...at))}.000</CruisingAlt>
         <DepartureID>${xml(depId)}</DepartureID>
         <DepartureLLA>${lla(first.lat, first.lon, dep?.elevFt ?? 0)}</DepartureLLA>
         <DestinationID>${xml(destId)}</DestinationID>

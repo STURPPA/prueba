@@ -26,6 +26,8 @@ type ProfilePoint = LatLon & { note?: string; proc?: string; ident?: string };
 
 export type ProfileOpts = {
   cruiseFt: number;
+  /** Crucero en cada punto (altitud por tramo); si falta, cruiseFt en todos. */
+  cruiseAt?: number[];
   /** Elevación (ft) del punto si es un aeródromo; null si no lo es. */
   elevOf: (p: ProfilePoint) => number | null;
   /** Gradiente de ascenso y descenso, en ft por NM. */
@@ -48,6 +50,7 @@ export function routeProfile(route: ProfilePoint[], o: ProfileOpts): number[] {
   const depElev = o.elevOf(route[0]);
   const arrElev = n > 1 ? o.elevOf(route[n - 1]) : null;
   const lim = route.map((p) => parseRestriction(p.note));
+  const cr = (i: number) => o.cruiseAt?.[i] ?? o.cruiseFt;
 
   // Llegada (STAR/aproximación): se planifica a la altitud publicada de cada punto, como
   // se vuela normalmente, y se interpola entre puntos sin restricción.
@@ -57,13 +60,13 @@ export function routeProfile(route: ProfilePoint[], o: ProfileOpts): number[] {
     if (i < arr) return null;
     if (i === n - 1 && arrElev != null) return arrElev;
     const l = lim[i];
-    return l?.min ?? (l?.max != null ? Math.min(l.max, o.cruiseFt) : null);
+    return l?.min ?? (l?.max != null ? Math.min(l.max, cr(i)) : null);
   });
   for (let i = arr; i < n; i++) {
     if (arrAlt[i] != null) continue;
     let j = i + 1;
     while (j < n && arrAlt[j] == null) j++;
-    const prev = i > arr ? arrAlt[i - 1]! : Math.min(o.cruiseFt, arrAlt[j] ?? o.cruiseFt);
+    const prev = i > arr ? arrAlt[i - 1]! : Math.min(cr(i), arrAlt[j] ?? cr(i));
     if (j >= n) { arrAlt[i] = prev; continue; }
     const next = arrAlt[j]!;
     const span = cum[j] - cum[i - 1] || 1;
@@ -75,7 +78,7 @@ export function routeProfile(route: ProfilePoint[], o: ProfileOpts): number[] {
 
   const alt = route.map((_, i) => {
     if (i >= arr) return arrAlt[i]!;
-    let a = o.cruiseFt;
+    let a = cr(i);
     if (depElev != null) a = Math.min(a, depElev + climb * cum[i]);
     if (tgtAlt != null) a = Math.min(a, tgtAlt + desc * (tgtDist - cum[i]));
     return a;

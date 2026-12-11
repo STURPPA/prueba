@@ -7,7 +7,7 @@ import { useNav, type Waypoint } from "./nav-provider";
 import { Button } from "./sheet";
 
 /** Plan de vuelo OACI armado con la ruta, para copiar y presentar (AIP Chile ENR 1.10). */
-export function FlightPlanPanel({ route, vfr, eetHours, departInH }: { route: Waypoint[]; vfr: boolean; eetHours: number; departInH: number }) {
+export function FlightPlanPanel({ route, legAlt, vfr, eetHours, departInH }: { route: Waypoint[]; legAlt: number[]; vfr: boolean; eetHours: number; departInH: number }) {
   const { settings, updateSettings } = useNav();
   const ac = { ...DEFAULT_FPL, ...settings.fpl };
   const [open, setOpen] = useState(false);
@@ -45,7 +45,7 @@ export function FlightPlanPanel({ route, vfr, eetHours, departInH }: { route: Wa
     return base;
   }, [now, eobtLocal, departInH]);
 
-  const fpl = eobt ? buildFpl({ ac, route, vfr, tasKt: settings.plannedTas || 100, altFt: settings.plannedAltFt || 4500, taFt: ta, eobt, eetHours }) : null;
+  const fpl = eobt ? buildFpl({ ac, route, vfr, tasKt: settings.plannedTas || 100, altFt: settings.plannedAltFt || 4500, legAlt, taFt: ta, eobt, eetHours }) : null;
   const field = "mt-0.5 w-full rounded-md bg-surface px-2 py-1.5 font-mono text-sm uppercase outline-none";
 
   return (

@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 
 /**
- * Viento pronosticado a una altitud para varios puntos (centro de cada tramo de la ruta).
+ * Viento pronosticado para varios puntos (centro de cada tramo de la ruta), cada uno a su altitud
+ * (la del tramo, o la general «altFt» si el punto no trae una).
  * Fuente por defecto: Open-Meteo (GFS/ECMWF, gratis para uso no comercial, sin clave).
  * Si existe WINDY_POINT_FORECAST_KEY (plan Professional de Windy), se usa Windy.
  * Interpola entre niveles de presión según la altura geopotencial de cada nivel.
@@ -38,7 +39,9 @@ const uv = (kt: number, fromDeg: number) => {
   return { u: -kt * Math.sin(r), v: -kt * Math.cos(r) };
 };
 
-async function openMeteo(points: { lat: number; lon: number }[], altFt: number, hour: number) {
+type Pt = { lat: number; lon: number; altFt: number };
+
+async function openMeteo(points: Pt[], hour: number) {
   const vars = LEVELS.flatMap((l) => [`wind_speed_${l}hPa`, `wind_direction_${l}hPa`, `geopotential_height_${l}hPa`, `temperature_${l}hPa`]);
   const url = new URL("https://api.open-meteo.com/v1/forecast");
   url.searchParams.set("latitude", points.map((p) => p.lat.toFixed(3)).join(","));
@@ -52,16 +55,16 @@ async function openMeteo(points: { lat: number; lon: number }[], altFt: number, 
   const j = await r.json();
   const list = (Array.isArray(j) ? j : [j]) as { hourly: Record<string, (number | null)[]> & { time: string[] } }[];
   const time = list[0]?.hourly?.time?.[hour] ?? null;
-  const winds = list.map(({ hourly: h }) =>
+  const winds = list.map(({ hourly: h }, k) =>
     interpolate(LEVELS.map((l) => {
       const kt = h[`wind_speed_${l}hPa`]?.[hour], dir = h[`wind_direction_${l}hPa`]?.[hour];
       const { u, v } = kt != null && dir != null ? uv(kt, dir) : { u: NaN, v: NaN };
       return { hFt: (h[`geopotential_height_${l}hPa`]?.[hour] ?? NaN) * FT_PER_M, u, v, t: h[`temperature_${l}hPa`]?.[hour] ?? null };
-    }), altFt));
+    }), points[k].altFt));
   return { source: "Open-Meteo (GFS/ECMWF)", time: time ? `${time}Z` : null, winds };
 }
 
-async function windy(key: string, points: { lat: number; lon: number }[], altFt: number, hour: number) {
+async function windy(key: string, points: Pt[], hour: number) {
   const levels = ["1000h", "925h", "850h", "700h", "600h", "500h", "400h"];
   const target = Date.now() + hour * 3600e3;
   let time: string | null = null;
@@ -82,25 +85,29 @@ async function windy(key: string, points: { lat: number; lon: number }[], altFt:
       u: (j[`wind_u-${l}`]?.[i] ?? NaN) * MS_TO_KT,
       v: (j[`wind_v-${l}`]?.[i] ?? NaN) * MS_TO_KT,
       t: j[`temp-${l}`]?.[i] != null ? j[`temp-${l}`]![i] - 273.15 : null,
-    })), altFt);
+    })), p.altFt);
   }));
   return { source: "Windy (GFS)", time, winds };
 }
 
 export async function POST(req: NextRequest) {
-  let body: { points?: { lat: number; lon: number }[]; altFt?: number; hour?: number };
+  let body: { points?: { lat: number; lon: number; altFt?: number }[]; altFt?: number; hour?: number };
   try {
     body = await req.json();
   } catch {
     return Response.json({ error: "JSON no válido" }, { status: 400 });
   }
-  const points = (body.points ?? []).filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon)).slice(0, 40);
-  const altFt = Math.min(30000, Math.max(0, Number(body.altFt) || 4500));
+  const clampAlt = (v: unknown, def: number) => Math.min(30000, Math.max(0, Number(v) || def));
+  const altFt = clampAlt(body.altFt, 4500);
+  const points: Pt[] = (body.points ?? [])
+    .filter((p) => Number.isFinite(p?.lat) && Number.isFinite(p?.lon))
+    .slice(0, 40)
+    .map((p) => ({ lat: p.lat, lon: p.lon, altFt: clampAlt(p.altFt, altFt) }));
   const hour = Math.min(48, Math.max(0, Math.round(Number(body.hour) || 0)));
   if (!points.length) return Response.json({ error: "Sin puntos" }, { status: 400 });
   const key = process.env.WINDY_POINT_FORECAST_KEY;
   try {
-    const data: WindsResponse = key ? await windy(key, points, altFt, hour) : await openMeteo(points, altFt, hour);
+    const data: WindsResponse = key ? await windy(key, points, hour) : await openMeteo(points, hour);
     return Response.json(data);
   } catch (e) {
     return Response.json({ source: key ? "Windy" : "Open-Meteo", time: null, winds: [], error: e instanceof Error ? e.message : "error" } satisfies WindsResponse, { status: 502 });

@@ -40,8 +40,14 @@ export function fplPoint(w: Waypoint): string {
   return `${dm(lat, 2)}${w.lat < 0 ? "S" : "N"}${dm(lon, 3)}${w.lon < 0 ? "W" : "E"}`;
 }
 
-/** Casilla 15 (ruta): sin los puntos internos de SID/STAR/IAC, con las aerovías agrupadas. */
-export function fplRoute(route: Waypoint[]): string {
+/** Nivel en formato OACI: A045 (altitud) o F095 (nivel de vuelo, sobre la altitud de transición). */
+export const fplLevel = (altFt: number, taFt: number) => `${altFt > taFt ? "F" : "A"}${String(Math.round(altFt / 100)).padStart(3, "0")}`;
+
+/**
+ * Casilla 15 (ruta): sin los puntos internos de SID/STAR/IAC, con las aerovías agrupadas.
+ * Con altitud por tramo, cada cambio de nivel va en el punto donde empieza («FIJO/N0100A085»).
+ */
+export function fplRoute(route: Waypoint[], change?: { legAlt: number[]; speed: string; taFt: number }): string {
   const inner = route.filter((w, i) => !((i === 0 || i === route.length - 1) && isIcaoAd(w)));
   const hasStar = inner.some((w) => w.proc === "STAR");
   const keep = inner.filter((w, i) => {
@@ -50,17 +56,32 @@ export function fplRoute(route: Waypoint[]): string {
     if (w.proc === "IAC") return !hasStar && inner[i - 1]?.proc !== "IAC"; // IAF si no hay STAR
     return true;
   });
+  // Nivel con que se sale de cada punto: el del tramo siguiente en la ruta completa.
+  let level = change ? fplLevel(change.legAlt[1] ?? change.legAlt[0], change.taFt) : "";
+  const levelFrom = (w: Waypoint) => {
+    if (!change) return null;
+    const k = route.indexOf(w);
+    if (k < 0 || k >= route.length - 1) return null;
+    const l = fplLevel(change.legAlt[k + 1], change.taFt);
+    return l !== level ? l : null;
+  };
+  const pt = (w: Waypoint) => {
+    const l = levelFrom(w);
+    if (!l) return fplPoint(w);
+    level = l;
+    return `${fplPoint(w)}/${change!.speed}${l}`;
+  };
   const out: string[] = [];
   for (let i = 0; i < keep.length; i++) {
     const w = keep[i];
     if (w.proc === "AWY" && w.note && out.length) {
-      // Seguir por la misma aerovía hasta el último punto de ella.
+      // Seguir por la misma aerovía hasta el último punto de ella (o hasta un cambio de nivel).
       let j = i;
-      while (keep[j + 1]?.proc === "AWY" && keep[j + 1].note === w.note) j++;
-      out.push(w.note, fplPoint(keep[j]));
+      while (keep[j + 1]?.proc === "AWY" && keep[j + 1].note === w.note && !levelFrom(keep[j])) j++;
+      out.push(w.note, pt(keep[j]));
       i = j;
     } else {
-      out.push("DCT", fplPoint(w));
+      out.push("DCT", pt(w));
     }
   }
   return out.length ? out.join(" ") : "DCT";
@@ -77,6 +98,8 @@ export type FplInput = {
   vfr: boolean;
   tasKt: number;
   altFt: number;
+  /** Altitud de cada tramo (legAlt[i] = tramo que llega al punto i). */
+  legAlt?: number[];
   /** Altitud de transición: sobre ella el nivel va como FL. */
   taFt: number;
   eobt: Date;
@@ -84,14 +107,15 @@ export type FplInput = {
 };
 
 /** Mensaje FPL OACI listo para copiar. */
-export function buildFpl({ ac, route, vfr, tasKt, altFt, taFt, eobt, eetHours }: FplInput): { text: string; missing: string[] } {
+export function buildFpl({ ac, route, vfr, tasKt, altFt, legAlt, taFt, eobt, eetHours }: FplInput): { text: string; missing: string[] } {
   const dep = route[0], dest = route[route.length - 1];
   const missing: string[] = [];
   if (!ac.id.trim()) missing.push("matrícula");
   if (!ac.type.trim()) missing.push("tipo de aeronave");
   const depId = dep && isIcaoAd(dep) ? dep.ident! : "ZZZZ";
   const destId = dest && isIcaoAd(dest) ? dest.ident! : "ZZZZ";
-  const level = altFt > taFt ? `F${String(Math.round(altFt / 100)).padStart(3, "0")}` : `A${String(Math.round(altFt / 100)).padStart(3, "0")}`;
+  // El nivel inicial es el del primer tramo; los cambios van en la ruta.
+  const level = fplLevel(legAlt?.[1] ?? altFt, taFt);
   const speed = `N${String(Math.round(tasKt)).padStart(4, "0")}`;
   const eobtZ = `${String(eobt.getUTCHours()).padStart(2, "0")}${String(eobt.getUTCMinutes()).padStart(2, "0")}`;
   const dof = `${String(eobt.getUTCFullYear()).slice(2)}${String(eobt.getUTCMonth() + 1).padStart(2, "0")}${String(eobt.getUTCDate()).padStart(2, "0")}`;
@@ -107,7 +131,7 @@ export function buildFpl({ ac, route, vfr, tasKt, altFt, taFt, eobt, eetHours }:
     `-${ac.type.toUpperCase() || "ZZZZ"}/${ac.wake}`,
     `-${ac.equip.toUpperCase() || "S/C"}`,
     `-${depId}${eobtZ}`,
-    `-${speed}${level} ${fplRoute(route)}`,
+    `-${speed}${level} ${fplRoute(route, legAlt ? { legAlt, speed, taFt } : undefined)}`,
     `-${destId}${hhmm(eetHours)}${ac.altn.trim() ? ` ${ac.altn.trim().toUpperCase()}` : ""}`,
     `-${f18}`,
     `-${f19})`,
