@@ -109,7 +109,7 @@ CTR = {
               ("arc", ll("325659S 712843W"), 15, ll("325123S 711211W"), True))),
 }
 
-# ATZ que la capa de la DGAC no trae: (centro, radio NM, límite superior).
+# ATZ circulares: (centro, radio NM, límite superior).
 ATZ = {
     "SCFA": (ll("232640S 702642W"), 10, "2500 FT AGL"), "SCBA": (ll("455459S 714113W"), 5, "2000 FT AGL"),
     "SCCF": (ll("222954S 685413W"), 5, "2000 FT AGL"), "SCSE": (ll("295459S 711158W"), 5, "2000 FT AGL"),
@@ -121,7 +121,23 @@ ATZ = {
     "SCRM": (ll("621127S 585912W"), 5, "2000 FT MSL"),
 }
 
+# ATZ con forma propia (ENR 4.1 y AD 2.17): (límite superior, anillo).
+ATZ_SHAPES = {
+    "SCEL": ("2000 FT AGL", circle(ll("332340S 704738W"), 5)),
+    "SCTB": ("2000 FT AGL", path(ll("332534S 702854W"), ("to", ll("332211S 703106W")), ("to", ll("332609S 703706W")),
+                                 ("arc", ll("332725S 703250W"), 3.8, ll("332534S 702854W"), False))),
+    # Semicírculo de 4,3 NM limitado por la secante entre los dos puntos (lado SE, el del aeródromo).
+    "SCBQ": ("Sin dato en el AIP", path(ll("332949S 703833W"), ("arc", ll("333334S 704109W"), 4.3, ll("333559S 704525W"), True))),
+    "SCRG": ("Sin dato en el AIP", circle(ll("341023.59S 704632.50W"), 5)),
+    "SCSN": ("2000 FT AGL", circle(ll("333924S 713657W"), 5)),
+    "SCVM": ("2000 FT AGL", circle(ll("325659S 712843W"), 5)),
+    "SCPD": ("1500 FT AGL", path(ll("330310S 703956W"), ("arc", ll("330703S 704102W"), 4, ll("331046S 704243W"), True),
+                                 ("to", ll("330956S 704246W")), ("arc", ll("331015S 704732W"), 4, ll("330705S 704438W"), False),
+                                 ("to", ll("330549S 704435W")))),
+}
+
 out = {"ctr": [{"icao": k, "name": n, "upper": up, "ring": [[round(x, 5), round(y, 5)] for x, y in ring]} for k, (n, up, ring) in CTR.items()],
-       "atz": [{"icao": k, "upper": up, "ring": [[round(x, 5), round(y, 5)] for x, y in circle(c, r)]} for k, (c, r, up) in ATZ.items()]}
+       "atz": [{"icao": k, "upper": up, "ring": [[round(x, 5), round(y, 5)] for x, y in circle(c, r)]} for k, (c, r, up) in ATZ.items()]
+              + [{"icao": k, "upper": up, "ring": [[round(x, 5), round(y, 5)] for x, y in ring]} for k, (up, ring) in ATZ_SHAPES.items()]}
 json.dump(out, open("public/data/aip-ctr.json", "w"), separators=(",", ":"))
 print(len(out["ctr"]), "CTR,", len(out["atz"]), "ATZ")

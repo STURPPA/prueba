@@ -9,7 +9,6 @@ import { useNav } from "./nav-provider";
 import { AipCharts } from "./aip-charts";
 import { AeroInfo, CatBadge, flightCatOf, useAero } from "./aero-info";
 import { AeroCams } from "./aero-cams";
-import { useOverlays } from "./overlays-provider";
 import { CtrVfrMinima, RunwayWind } from "./runway-wind";
 import { SunInfo } from "./sun-info";
 import { TransitionInfo } from "./transition-info";
@@ -17,7 +16,8 @@ import { useAipAd3, useAipFreqs, useAipRunways } from "./use-aip-runways";
 import { AipAd3Info } from "./aip-ad3-info";
 import { ServiceHours } from "./service-hours";
 import { AIP_SUP } from "@/lib/aip-sup";
-import { declaredFor, fuelsOf } from "@/lib/aip";
+import { declaredFor } from "@/lib/aip";
+import type { Runway } from "@/lib/airports";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -82,35 +82,19 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
 
 function InfoTab({ a }: { a: Airport }) {
   const { fix, settings } = useNav();
-  const { airportExtras } = useOverlays();
-  const extras = airportExtras[a.ident] ?? [];
   const declared = useAipRunways(a.ident);
   const aipFreqs = useAipFreqs(a.ident);
   const ad3 = useAipAd3(a.ident);
-  // Datos de la DGAC (capa «Aeródromos de Chile») que repiten lo de arriba: no se muestran dos veces.
-  // Elevación y pistas de la DGAC mandan sobre las de OurAirports cuando calzan.
-  const dgac = extras.find((x) => x.props.desc.trim());
-  const dgacRows = dgac ? dgac.props.desc.split("\n").map((line) => {
-    const i = line.indexOf(":");
-    return i < 0 ? null : [line.slice(0, i).trim(), line.slice(i + 1).trim()] as const;
-  }).filter((x): x is readonly [string, string] => !!x) : [];
-  const dgacVal = (k: string) => dgacRows.find(([key]) => key === k)?.[1];
-  const dgacElev = Number(dgacVal("Elevación (ft)")?.replace(/\D/g, "") || NaN);
-  const elevFt = Number.isFinite(dgacElev) && dgacElev > 0 ? dgacElev : a.elevFt;
-  const orient = dgacVal("Orientación")?.split(/\s+-\s+/) ?? [];
-  const dims = dgacVal("Dimensión (m)")?.split(/\s+-\s+/) ?? [];
+  // Elevación y largo × ancho de pista del AIP (AD 3.1) mandan sobre los de OurAirports.
+  const elevFt = ad3?.elevFt ?? a.elevFt;
   const normRwy = (n: string) => n.replace(/\b0(\d)/g, "$1").replace(/\s/g, "").split("/").sort().join("/");
-  const dgacDim = new Map<string, string>();
-  if (orient.length && orient.length === dims.length) orient.forEach((o, i) => dgacDim.set(normRwy(o), dims[i].replace(/\s*X\s*/i, " × ")));
-  const rwyMatched = a.runways.length > 0 && a.runways.every((r) => dgacDim.has(normRwy(r.name)));
-  const hidden = new Set(["Coordenadas", "Elevación (ft)", ...(rwyMatched ? ["Orientación", "Dimensión (m)"] : [])]);
-  if (dgacVal("Ciudad")?.toLowerCase() === a.city.toLowerCase()) hidden.add("Ciudad");
-  if (ad3 && fuelsOf(ad3.ser).length) hidden.add("Combustible"); // ya está, del AIP, más arriba
+  const aipDim = new Map<string, string>();
+  for (const r of ad3?.rwys ?? []) if (r.len && r.wid) aipDim.set(normRwy(r.rwy), `${r.len} × ${r.wid}`);
+  // Aeródromo sin pistas en OurAirports: las del AIP.
+  const runways: Runway[] = a.runways.length ? a.runways
+    : (ad3?.rwys ?? []).map((r) => ({ name: r.rwy, lengthFt: r.len ? Math.round(r.len / 0.3048) : 0, surface: ad3?.sfc ?? "", hdg: null }));
   return (
     <div className="space-y-4">
-      {/CLSD/.test(dgacVal("Uso") ?? "") && (
-        <p className="rounded-xl border border-bad/40 bg-bad/10 px-3 py-2 text-sm font-semibold text-bad">Aeródromo cerrado según la DGAC (uso: {dgacVal("Uso")}).</p>
-      )}
       {(AIP_SUP[a.ident] ?? []).map((sup) => (
         <p key={sup.id} className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
           <span className="font-semibold text-warn">{sup.id}:</span> {sup.text}
@@ -123,16 +107,16 @@ function InfoTab({ a }: { a: Airport }) {
       </div>
       <p className="font-mono text-xs text-muted">{formatCoord(a)} · Declinación {fmtVar(magVar(a))}</p>
       <SunInfo at={a} />
-      {a.runways.length > 0 && (
+      {runways.length > 0 && (
         <section>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas{declared && <span className="ml-1 normal-case tracking-normal">· distancias declaradas en metros ({declared.src})</span>}</h3>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">
-            {a.runways.map((r, i) => (
+            {runways.map((r, i) => (
               <li key={i} className="px-3 py-2.5">
                 <div className="flex justify-between gap-2">
                 <span className="font-mono font-semibold">{r.name}</span>
                 <span className="text-right text-muted">
-                  {dgacDim.has(normRwy(r.name)) ? <>{dgacDim.get(normRwy(r.name))} m <span className="text-[10px] font-semibold text-accent">DGAC</span></>
+                  {aipDim.has(normRwy(r.name)) ? <>{aipDim.get(normRwy(r.name))} m <span className="text-[10px] font-semibold text-accent">AIP</span></>
                     : r.lengthFt ? `${r.lengthFt.toLocaleString("es")} ft · ${Math.round(r.lengthFt * 0.3048)} m` : ""}
                   {r.surface ? ` · ${r.surface}` : ""}
                 </span>
@@ -188,23 +172,6 @@ function InfoTab({ a }: { a: Airport }) {
         </section>
       )}
       {ad3 && <AipAd3Info d={ad3} at={a} />}
-      {dgac && dgacRows.some(([k]) => !hidden.has(k)) && (
-        <section key={`${dgac.overlayId}:${dgac.props.fid}`}>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Información adicional</h3>
-          <dl className="divide-y divide-line rounded-xl bg-surface-2">
-            {dgacRows.filter(([k]) => !hidden.has(k)).map(([k, v]) => {
-              const value = k === "Teléfono" ? <a href={`tel:+${v.replace(/\D/g, "")}`} className="text-accent">{v}</a>
-                : k === "Correo" ? <a href={`mailto:${v}`} className="break-all text-accent">{v}</a> : v;
-              return (
-                <div key={k} className="flex justify-between gap-3 px-3 py-2">
-                  <dt className="shrink-0 text-muted">{k}</dt>
-                  <dd className="text-right">{value}</dd>
-                </div>
-              );
-            })}
-          </dl>
-        </section>
-      )}
     </div>
   );
 }

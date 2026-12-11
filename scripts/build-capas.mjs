@@ -1,243 +1,133 @@
-// Convierte las capas KMZ incluidas a GeoJSON listo para usar, para no procesar el KML en el teléfono.
-// Uso: node --experimental-strip-types scripts/build-capas.mjs
+// Arma la capa incluida «AIP Chile» (GeoJSON listo para usar) solo con datos del AIP Chile Vol. I y II,
+// sacados por los scripts aip-*.py a public/data/. Ya no usa ningún KMZ.
+// Uso: node scripts/build-capas.mjs
 import { readFileSync, writeFileSync } from "node:fs";
-import { DOMParser } from "linkedom";
-globalThis.DOMParser = class extends DOMParser {
-  parseFromString(text, type) {
-    return super.parseFromString(type === "text/html" ? `<!doctype html><html><body>${text}</body></html>` : text, type);
-  }
+
+const read = (f) => JSON.parse(readFileSync(`public/data/${f}`, "utf8"));
+const r5 = (v) => Math.round(v * 1e5) / 1e5;
+const ringOf = (ring) => ({ type: "Polygon", coordinates: [ring.map(([x, y]) => [r5(x), r5(y)])] });
+const pointOf = (lon, lat) => ({ type: "Point", coordinates: [r5(lon), r5(lat)] });
+const style = (color, fillOpacity, strokeWidth = 1) => ({ stroke: color, strokeWidth, fill: color, fillOpacity, color });
+
+const F = {
+  navaids: "Radioayudas",
+  vfr: "Puntos visuales (TMA Santiago)",
+  D: "Zonas Peligrosas",
+  enr55: "Parapentes, láser y globos",
+  volc: "Volcanes (3 NM)",
+  R: "Zonas Restringidas",
+  P: "Zonas Prohibidas",
+  rpas: "Zonas solo drones (RPAS)",
+  ctr: "CTR (clase D)",
+  atz: "ATZ",
+  ad: "Aeródromos",
 };
-const { parseKmlFile } = await import("../src/lib/kml.ts");
+const STYLE = {
+  [F.navaids]: style("#757575", 0.25, 2),
+  [F.vfr]: style("#0288D1", 0.25, 2),
+  [F.D]: style("#55aaff", 0.5),
+  [F.enr55]: style("#ff8a3d", 0.22),
+  [F.volc]: style("#e0457b", 0.15),
+  [F.R]: style("#ffff00", 0.25),
+  [F.P]: style("#fc0711", 0.4),
+  [F.rpas]: style("#b06cff", 0.25),
+  [F.ctr]: style("#4f8cff", 0.07, 2),
+  [F.atz]: style("#7cb342", 0.5),
+  [F.ad]: style("#FFD600", 0.25, 2),
+};
+const features = [];
+const add = (folder, geometry, name, desc) => features.push({ type: "Feature", geometry, properties: { name, desc, folder, ...STYLE[folder] } });
 
-/** Sin nombres de terceros en la app: nombres limpios de capa y carpetas. */
-const clean = (s) => s.replace(/\s*@\w+(\.xlsx)?/gi, "").replace(/\.xlsx$/i, "").replace(/\s+Chile$/, "").trim();
+/** Torre o AFIS del aeródromo (ENR 4.1), para las ATZ y CTR. */
+const freqs = read("aip-freqs.json");
+const twr = (icao) => {
+  const svc = freqs[icao]?.svc ?? [];
+  const s = svc.find((x) => x.ser === "TWR") ?? svc.find((x) => x.ser === "AFIS") ?? svc[0];
+  return s ? `${s.call || s.label}: ${s.freqs.filter((f) => !f.endsWith("121.500")).join(" / ")} MHz` : null;
+};
 
-/** De la ficha de cada aeródromo solo se guarda la información pedida. */
-const KEEP = [
-  ["REGIÓN", "Región"], ["CIUDAD", "Ciudad"], ["USO", "Uso"], ["COORDENADAS", "Coordenadas"],
-  ["ELEVACIÓN FT", "Elevación (ft)"], ["ORIENTACIÓN", "Orientación"], ["DIMENSIÓN", "Dimensión (m)"],
-  ["COMBUSTIBLE", "Combustible"], ["CONTACTO", "Contacto combustible"], ["TELÉFONO", "Teléfono"], ["CORREO", "Correo"],
-];
-function fields(desc) {
-  const out = {};
-  let key = null;
-  for (const line of desc.split("\n")) {
-    const m = line.match(/^([A-ZÁÉÍÓÚÑa-z][A-ZÁÉÍÓÚÑa-z @/()]+):\s?(.*)$/);
-    if (m && !line.startsWith(" ")) { key = m[1].trim(); out[key] = m[2].trim(); }
-    else if (key) out[key] += " " + line.trim();
-  }
-  return out;
-}
-function fuelTypes(ser = "") {
-  const s = ser.toUpperCase();
-  const t = [];
-  const av = s.match(/AVGAS\s*(100\s*\/\s*130|100\s*LL|100)?/);
-  if (av) t.push(`AVGAS${av[1] ? " " + av[1].replace(/\s+/g, "") : ""}`);
-  if (/JET\s*A-?1/.test(s)) t.push("JET A1");
-  else if (/\bJET\b/.test(s)) t.push("JET");
-  if (/MOGAS/.test(s)) t.push("MOGAS");
-  return t;
-}
-function airportDesc(desc) {
-  const f = fields(desc);
-  const lines = [];
-  for (const [k, label] of KEEP) {
-    let v = (f[k] ?? "").replace(/\s+/g, " ").trim();
-    if (!v || v === "-" || v === "NIL") continue;
-    if (k === "COMBUSTIBLE") {
-      const types = fuelTypes(f.SER);
-      if (types.length) v += ` (${types.join(", ")})`;
-    }
-    lines.push(`${label}: ${v}`);
-  }
-  return lines.join("\n");
+// Radioayudas (GEN 2.5 y ENR 4.1).
+for (const n of read("aip-navaids.json")) {
+  add(F.navaids, pointOf(n.lon, n.lat), n.id, [
+    `Radioayuda: ${n.type}`,
+    `Frecuencia: ${n.freq}${n.ch ? ` (CH ${n.ch})` : ""}`,
+    n.ad ? `Aeródromo: ${n.ad}` : n.name ? `Estación: ${n.name}` : null,
+    n.scope ? `Alcance: ${n.scope === "AE" ? "aproximación y en ruta" : n.scope === "A" ? "aproximación" : "en ruta"}` : null,
+    `Fuente: AIP Chile ${n.src}.`,
+  ].filter(Boolean).join("\n"));
 }
 
-/**
- * Zonas P/R/D del AIP (ENR 5.1, ver scripts/aip-zones.py): mandan sobre el dibujo del KML, que
- * tenía 33 de las 78 zonas, sin límites verticales y algunos círculos con otro radio. Las zonas que
- * solo prohíben drones van en su propia carpeta (oculta por omisión).
- */
-const RPAS_FOLDER = "Zonas solo drones (RPAS)";
-function addAipZones(o) {
-  const zones = JSON.parse(readFileSync("public/data/aip-zones.json", "utf8"));
-  const FOLDER = { P: "Zonas Prohibidas", R: "Zonas Restringidas", D: "Zonas Peligrosas" };
-  const style = (folder) => {
-    const f = o.data.features.find((x) => x.properties.folder === folder);
-    const { stroke, strokeWidth, fill, fillOpacity, color } = f.properties;
-    return { stroke, strokeWidth, fill, fillOpacity, color };
-  };
-  const styles = Object.fromEntries(Object.values(FOLDER).map((f) => [f, style(f)]));
-  styles[RPAS_FOLDER] = { stroke: "#b06cff", strokeWidth: 1, fill: "#b06cff", fillOpacity: 0.25, color: "#b06cff" };
-  const idOf = (name) => /^SC-[PRD]\d+/.exec(name)?.[0];
-  const byId = new Map(zones.map((z) => [z.id, z]));
-  const desc = (z) => [
+// Puntos de notificación visual con coordenadas publicadas (ENR 7.8).
+for (const p of read("aip-vfr-points.json")) {
+  add(F.vfr, pointOf(p.lon, p.lat), p.name, [`Punto ${p.point}: ${p.desc}`, `Fuente: AIP Chile ${p.src}.`].join("\n"));
+}
+
+// Zonas P/R/D (ENR 5.1). Las que solo prohíben drones van en su propia carpeta (oculta por omisión).
+for (const z of read("aip-zones.json")) {
+  if (!z.ring) continue;
+  add(z.rpas ? F.rpas : F[z.type], ringOf(z.ring), `${z.id} - ${z.name}`, [
     `Límite superior: ${z.upper}`, `Límite inferior: ${z.lower}`, `FIR: ${z.fir}`,
     ...(z.remarks ? [z.remarks] : []), ...(z.rpas ? ["Solo para drones (RPA/RPAS)."] : []), "Fuente: AIP Chile ENR 5.1.",
-  ].join("\n");
-  // Zonas del KML: se quitan las que el AIP dibuja; las demás quedan con los datos del AIP.
-  o.data.features = o.data.features.filter((f) => {
-    const id = Object.values(FOLDER).includes(f.properties.folder) && idOf(f.properties.name);
-    const z = id && byId.get(id);
-    if (!z) return true;
-    if (z.ring) return false;
-    f.properties.name = `${z.id} - ${z.name}`;
-    f.properties.desc = desc(z);
-    return true;
-  });
-  for (const z of zones) {
-    if (!z.ring) continue;
-    const folder = z.rpas ? RPAS_FOLDER : FOLDER[z.type];
-    o.data.features.push({
-      type: "Feature",
-      geometry: { type: "Polygon", coordinates: [z.ring.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5])] },
-      properties: { name: `${z.id} - ${z.name}`, desc: desc(z), folder, ...styles[folder] },
-    });
-  }
-  const i = o.folders.indexOf("Zonas Prohibidas");
-  if (!o.folders.includes(RPAS_FOLDER)) o.folders.splice(i + 1, 0, RPAS_FOLDER);
+  ].join("\n"));
 }
 
-/** Parapentes, alas delta, láser y globos cautivos del AIP ENR 5.5 (scripts/aip-enr55.py). */
-const ENR55_FOLDER = "Parapentes, láser y globos";
-function addAipEnr55(o) {
-  const zones = JSON.parse(readFileSync("public/data/aip-enr55.json", "utf8"));
-  const style = { stroke: "#ff8a3d", strokeWidth: 1, fill: "#ff8a3d", fillOpacity: 0.22, color: "#ff8a3d" };
-  for (const z of zones) {
-    if (!z.ring) continue;
-    const desc = [
-      `Límite superior: ${z.upper}`, `Límite inferior: ${z.lower}`,
-      ...(z.user ? [`Explotador: ${z.user}`] : []), ...(z.remarks ? [z.remarks] : []), `Fuente: AIP Chile ${z.src ?? "ENR 5.5"}.`,
-    ].join("\n");
-    o.data.features.push({
-      type: "Feature",
-      geometry: { type: "Polygon", coordinates: [z.ring.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5])] },
-      properties: { name: z.name, desc, folder: ENR55_FOLDER, ...style },
-    });
-  }
-  if (!o.folders.includes(ENR55_FOLDER)) o.folders.splice(o.folders.indexOf("Zonas Peligrosas") + 1, 0, ENR55_FOLDER);
+// Parapentes, alas delta, láser y globos (ENR 5.5).
+for (const z of read("aip-enr55.json")) {
+  if (!z.ring) continue;
+  add(F.enr55, ringOf(z.ring), z.name, [
+    `Límite superior: ${z.upper}`, `Límite inferior: ${z.lower}`,
+    ...(z.user ? [`Explotador: ${z.user}`] : []), ...(z.remarks ? [z.remarks] : []), `Fuente: AIP Chile ${z.src ?? "ENR 5.5"}.`,
+  ].join("\n"));
 }
 
-/** Volcanes activos del AIP ENR 5.3.2: área de actividad volcánica de 3 NM (scripts/aip-volcanes.py). */
-const VOLC_FOLDER = "Volcanes (3 NM)";
-function addAipVolcanoes(o) {
-  const list = JSON.parse(readFileSync("public/data/aip-volcanes.json", "utf8"));
-  const style = { stroke: "#e0457b", strokeWidth: 1, fill: "#e0457b", fillOpacity: 0.15, color: "#e0457b" };
+// Volcanes activos (ENR 5.3.2): área de actividad volcánica de 3 NM.
+{
   const R = 3440.065, rad = Math.PI / 180;
-  const ring = (lat, lon, nm) => Array.from({ length: 33 }, (_, i) => {
+  const circle = (lat, lon, nm) => Array.from({ length: 33 }, (_, i) => {
     const b = (i % 32) * 360 / 32 * rad, d = nm / R, p1 = lat * rad, l1 = lon * rad;
     const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
     const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
-    return [Math.round(l2 / rad * 1e5) / 1e5, Math.round(p2 / rad * 1e5) / 1e5];
+    return [l2 / rad, p2 / rad];
   });
-  for (const v of list) {
+  for (const v of read("aip-volcanes.json")) {
     const elev = v.elevM ? `${v.elevM} m (${Math.round(v.elevM * 3.28084)} ft)` : "sin dato";
-    o.data.features.push({
-      type: "Feature",
-      geometry: { type: "Polygon", coordinates: [ring(v.lat, v.lon, 3)] },
-      properties: {
-        name: `Volcán ${v.name.replace(/^Volcán\s+/, "")}`,
-        desc: `Elevación: ${elev}\nÁrea de actividad volcánica: círculo de 3 NM alrededor del volcán.\nCeniza y actividad: ${v.cmr} (FIR ${v.fir}) y NOTAM/ASHTAM.\nFuente: AIP Chile ENR 5.3.2.`,
-        folder: VOLC_FOLDER, ...style,
-      },
-    });
+    add(F.volc, ringOf(circle(v.lat, v.lon, 3)), `Volcán ${v.name.replace(/^Volcán\s+/, "")}`,
+      `Elevación: ${elev}\nÁrea de actividad volcánica: círculo de 3 NM alrededor del volcán.\nCeniza y actividad: ${v.cmr} (FIR ${v.fir}) y NOTAM/ASHTAM.\nFuente: AIP Chile ENR 5.3.2.`);
   }
-  if (!o.folders.includes(VOLC_FOLDER)) o.folders.splice(o.folders.indexOf(ENR55_FOLDER) + 1, 0, VOLC_FOLDER);
 }
 
-/** CTR clase D y ATZ que faltaban, transcritas del AIP (scripts/aip-ctr.py), con la frecuencia de la torre. */
-function addAipCtr(o) {
-  const { ctr, atz } = JSON.parse(readFileSync("public/data/aip-ctr.json", "utf8"));
-  const freqs = JSON.parse(readFileSync("public/data/aip-freqs.json", "utf8"));
-  const twr = (icao) => {
-    const svc = freqs[icao]?.svc ?? [];
-    const s = svc.find((x) => x.ser === "TWR") ?? svc.find((x) => x.ser === "AFIS") ?? svc[0];
-    return s ? `${s.call || s.label}: ${s.freqs.filter((f) => !f.endsWith("121.500")).join(" / ")} MHz` : null;
-  };
-  const ring = (r) => ({ type: "Polygon", coordinates: [r] });
-  const CTR = "CTR (clase D)";
+// CTR clase D y ATZ (ENR 4.1 y AD 2.17).
+{
+  const { ctr, atz } = read("aip-ctr.json");
   for (const z of ctr) {
-    o.data.features.push({
-      type: "Feature", geometry: ring(z.ring),
-      properties: {
-        name: `CTR ${z.icao} - ${z.name}`, folder: CTR,
-        desc: [`Límite superior: ${z.upper}`, "Límite inferior: GND", "Clase D: para entrar se necesita autorización de la torre.", twr(z.icao), "Fuente: AIP Chile (ENR 4.1 y AD 2.17)."].filter(Boolean).join("\n"),
-        stroke: "#4f8cff", strokeWidth: 2, fill: "#4f8cff", fillOpacity: 0.07, color: "#4f8cff",
-      },
-    });
+    add(F.ctr, ringOf(z.ring), `CTR ${z.icao} - ${z.name}`, [`Límite superior: ${z.upper}`, "Límite inferior: GND",
+      "Clase D: para entrar se necesita autorización de la torre.", twr(z.icao), "Fuente: AIP Chile (ENR 4.1 y AD 2.17)."].filter(Boolean).join("\n"));
   }
-  // ATZ de la DGAC: la frecuencia escrita a mano (p. ej. SCTB 118,7, que es la de rodaje) se cambia
-  // por la de la torre o AFIS publicada en el AIP.
-  for (const f of o.data.features) {
-    if (f.properties.folder !== "ATZ") continue;
-    const t = twr(f.properties.name.split(" ").pop());
-    if (t) f.properties.desc = `${t}\nFuente: AIP Chile (ENR 4.1).`;
-  }
-  const atzStyle = o.data.features.find((f) => f.properties.folder === "ATZ").properties;
-  const have = new Set(o.data.features.filter((f) => f.properties.folder === "ATZ").map((f) => f.properties.name.split(" ").pop()));
   for (const z of atz) {
-    if (have.has(z.icao)) continue;
-    o.data.features.push({
-      type: "Feature", geometry: ring(z.ring),
-      properties: {
-        name: `ATZ ${z.icao}`, folder: "ATZ",
-        desc: [`Límite superior: ${z.upper}`, "Límite inferior: GND", twr(z.icao), "Fuente: AIP Chile (ENR 4.1 y AD 2.17)."].filter(Boolean).join("\n"),
-        stroke: atzStyle.stroke, strokeWidth: atzStyle.strokeWidth, fill: atzStyle.fill, fillOpacity: atzStyle.fillOpacity, color: atzStyle.color,
-      },
-    });
+    add(F.atz, ringOf(z.ring), `ATZ ${z.icao}`, [`Límite superior: ${z.upper}`, "Límite inferior: GND", twr(z.icao),
+      "Fuente: AIP Chile (ENR 4.1 y AD 2.17)."].filter(Boolean).join("\n"));
   }
-  if (!o.folders.includes(CTR)) o.folders.splice(o.folders.indexOf("ATZ"), 0, CTR);
 }
 
-for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
-  const bytes = new Uint8Array(readFileSync(`scripts/capas/${src}.kmz`));
-  const o = parseKmlFile(bytes, `${src}.kmz`);
-  o.name = "Aeródromos de Chile";
-  o.folders = o.folders.map(clean);
-  const round = (c) => (Array.isArray(c[0]) ? c.map(round) : [Math.round(c[0] * 1e5) / 1e5, Math.round(c[1] * 1e5) / 1e5]);
-  for (const f of o.data.features) {
-    f.geometry.coordinates = round(f.geometry.coordinates);
-    const p = f.properties;
-    p.folder = clean(p.folder);
-    p.name = p.name.replace(/\s*@\w+/g, "").trim();
-    p.desc = p.folder === "Aeródromos" && f.geometry.type === "Point"
-      ? airportDesc(p.desc)
-      : p.desc.split("\n").filter((l) => !/@\w|instagram|finalcorto/i.test(l)).join("\n");
-  }
-  // Limpieza: en el KML cada zona viene como 4-6 tramos de borde más dos polígonos idénticos, y
-  // algunos puntos se repiten. Se dejan los polígonos (sin repetir) y los puntos únicos.
-  const polyNames = new Set(o.data.features.filter((f) => f.geometry.type === "Polygon").map((f) => `${f.properties.folder}|${f.properties.name}`));
-  const seen = new Set();
-  o.data.features = o.data.features.filter((f) => {
-    const p = f.properties;
-    if (f.geometry.type === "LineString" && polyNames.has(`${p.folder}|${p.name}`)) return false;
-    const k = `${p.folder}|${p.name}|${JSON.stringify(f.geometry)}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  // Aeródromos cuyo punto no calza con las coordenadas escritas en su ficha (p. ej. Mataveri):
-  // manda la ficha.
-  for (const f of o.data.features) {
-    if (f.properties.folder !== "Aeródromos" || f.geometry.type !== "Point") continue;
-    const m = /Coordenadas: (\d+)º (\d+)' (\d+)'' ([NS]), (\d+)º (\d+)' (\d+)'' ([WE])/.exec(f.properties.desc);
-    if (!m) continue;
-    const lat = (+m[1] + m[2] / 60 + m[3] / 3600) * (m[4] === "S" ? -1 : 1);
-    const lon = (+m[5] + m[6] / 60 + m[7] / 3600) * (m[8] === "W" ? -1 : 1);
-    const [x, y] = f.geometry.coordinates;
-    if (Math.abs(x - lon) > 0.05 || Math.abs(y - lat) > 0.05) f.geometry.coordinates = round([lon, lat]);
-  }
-  // Radioayudas: el VOR/DME IQQ venía 12 NM al norte; posición del AIP ENR 4.1 (20 34 15 S 70 10 59 W).
-  for (const f of o.data.features) {
-    if (f.properties.folder === "Radioayudas" && f.properties.name === "IQQ" && /VOR/.test(f.properties.desc)) f.geometry.coordinates = round([-(70 + 10 / 60 + 59 / 3600), -(20 + 34 / 60 + 15 / 3600)]);
-  }
-  // ATZ El Bosque: 188,8 MHz es una errata; la TWR de SCBQ es 118.8 MHz (AIP ENR 2.1).
-  for (const f of o.data.features) if (f.properties.folder === "ATZ") f.properties.desc = f.properties.desc.replace("188,8 MHz", "118,8 MHz");
-  addAipZones(o);
-  addAipCtr(o);
-  addAipEnr55(o);
-  addAipVolcanoes(o);
-  o.data.features.forEach((f, i) => (f.properties.fid = i));
-  writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
-  console.log(out, o.data.features.length, "elementos", o.folders);
+// Aeródromos de AD 3.1 (Vol. I). Los que ya están en la base se unen a ella en la app y no se dibujan dos veces.
+for (const [icao, a] of Object.entries(read("aip-ad3.json"))) {
+  if (!a.pos) continue;
+  const [city, ...rest] = a.name.split("/");
+  const name = rest.length ? rest.join("/").trim() : a.name;
+  add(F.ad, pointOf(a.pos[1], a.pos[0]), `${icao} - ${name}`, [
+    rest.length ? `Ciudad: ${city.trim().replace(/\b\p{L}+/gu, (w) => w[0] + w.slice(1).toLowerCase())}` : null,
+    a.elevFt != null ? `Elevación: ${a.elevFt} ft` : null,
+    ...a.rwys.map((r) => `Pista ${r.rwy}: ${r.len} × ${r.wid} m${a.sfc ? ` (${a.sfc})` : ""}`),
+    a.ser ? `Servicios: ${a.ser}` : null,
+    a.hours ? `Horario: ${a.hours} (UTC)` : null,
+    a.adm ? `Administrador y contacto: ${a.adm}` : null,
+    `Fuente: AIP Chile AD 3.1${a.page ? `, pág. ${a.page}` : ""}.`,
+  ].filter(Boolean).join("\n"));
 }
+
+features.forEach((f, i) => (f.properties.fid = i));
+const folders = Object.values(F).filter((f) => features.some((x) => x.properties.folder === f));
+const out = { name: "AIP Chile", folders, data: { type: "FeatureCollection", features } };
+writeFileSync("public/data/capas/aerodromos-chile.json", JSON.stringify(out));
+const count = Object.fromEntries(folders.map((f) => [f, features.filter((x) => x.properties.folder === f).length]));
+console.log("aerodromos-chile", features.length, "elementos", count);
