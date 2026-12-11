@@ -197,10 +197,10 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setRecording((rec) => {
       if (!rec) return rec;
       const last = rec[rec.length - 1];
-      if (last && next.time - last[3] < 2000) return rec;
+      if (last && next.time - last[3] < 1000) return rec;
       // A la traza solo entran posiciones de GPS precisas.
       if (next.accuracyM != null && next.accuracyM > RECORD_ACCURACY_M) return rec;
-      if (last && distanceNm({ lon: last[0], lat: last[1] }, next) < 0.01) return rec;
+      if (last && distanceNm({ lon: last[0], lat: last[1] }, next) < 0.003) return rec;
       return [...rec, [round5(next.lon), round5(next.lat), next.altFt == null ? null : Math.round(next.altFt), next.time]];
     });
   }, []);
