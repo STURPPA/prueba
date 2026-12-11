@@ -6,13 +6,13 @@ import { serviceStatus, tibaFreq } from "@/lib/atc-hours";
 import type { LatLon } from "@/lib/geo";
 
 const NAME: Record<string, string> = { TWR: "Torre", AFIS: "AFIS", APP: "Aproximación", FSS: "Radio" };
-const when = (d: Date) => {
+export const when = (d: Date) => {
   const sameDay = d.toDateString() === new Date().toDateString();
   return d.toLocaleString("es-CL", { ...(sameDay ? {} : { weekday: "short" }), hour: "2-digit", minute: "2-digit", hour12: false });
 };
 
 /** Hora actual que se renueva cada minuto (el estado de la torre cambia solo). */
-function useNow() {
+export function useNow() {
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => {
     setNow(new Date()); // eslint-disable-line react-hooks/set-state-in-effect

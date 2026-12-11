@@ -13,7 +13,8 @@ import { useOverlays } from "./overlays-provider";
 import { CtrVfrMinima, RunwayWind } from "./runway-wind";
 import { SunInfo } from "./sun-info";
 import { TransitionInfo } from "./transition-info";
-import { useAipFreqs, useAipRunways } from "./use-aip-runways";
+import { useAipAd3, useAipFreqs, useAipRunways } from "./use-aip-runways";
+import { AipAd3Info } from "./aip-ad3-info";
 import { ServiceHours } from "./service-hours";
 import { AIP_SUP } from "@/lib/aip-sup";
 import { declaredFor } from "@/lib/aip";
@@ -85,6 +86,7 @@ function InfoTab({ a }: { a: Airport }) {
   const extras = airportExtras[a.ident] ?? [];
   const declared = useAipRunways(a.ident);
   const aipFreqs = useAipFreqs(a.ident);
+  const ad3 = useAipAd3(a.ident);
   // Datos de la DGAC (capa «Aeródromos de Chile») que repiten lo de arriba: no se muestran dos veces.
   // Elevación y pistas de la DGAC mandan sobre las de OurAirports cuando calzan.
   const dgac = extras.find((x) => x.props.desc.trim());
@@ -184,6 +186,7 @@ function InfoTab({ a }: { a: Airport }) {
           </ul>
         </section>
       )}
+      {ad3 && <AipAd3Info d={ad3} at={a} />}
       {dgac && dgacRows.some(([k]) => !hidden.has(k)) && (
         <section key={`${dgac.overlayId}:${dgac.props.fid}`}>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Información adicional</h3>

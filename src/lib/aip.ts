@@ -196,3 +196,36 @@ export function mainFreq(d: AipFreqs[string] | undefined): AipFreqService | unde
   if (!d) return undefined;
   return d.svc.find((s) => s.ser === "TWR") ?? d.svc.find((s) => s.ser === "AFIS") ?? d.svc[0];
 }
+
+/** Aeródromo terrestre del AIP Vol. I, AD 3.1 (columnas 9 a 17 y observaciones). */
+export type AipAd3 = {
+  name: string; sfc: string | null; rstg: string | null; lgt: string | null; ser: string | null;
+  hours: string | null; adm: string | null; remarks: string | null; page: number;
+};
+
+let ad3Cache: Promise<Record<string, AipAd3>> | null = null;
+
+export function loadAipAd3(): Promise<Record<string, AipAd3>> {
+  ad3Cache ??= fetch("/data/aip-ad3.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP AD 3: ${r.status}`);
+      return r.json() as Promise<Record<string, AipAd3>>;
+    })
+    .catch((e) => {
+      ad3Cache = null;
+      throw e;
+    });
+  return ad3Cache;
+}
+
+/** Combustibles mencionados en la columna de servicios (AVGAS 100LL, JET A-1…). */
+export function fuelsOf(ser: string | null): string[] {
+  if (!ser || /no cuenta con AVGAS/i.test(ser)) return [];
+  const s = ser.replace(/\s+/g, "").toUpperCase();
+  const out: string[] = [];
+  if (/100-?\/?LL/.test(s)) out.push("AVGAS 100LL");
+  if (/100\/13/.test(s)) out.push("AVGAS 100/130");
+  if (/JETA-?1|JP-?1/.test(s)) out.push("JET A-1");
+  if (!out.length && /AVGAS/.test(s)) out.push("AVGAS");
+  return out;
+}

@@ -7,7 +7,7 @@ import { sunTimes } from "./sun";
  * IVNO/VRNO es el horario de invierno/verano de Chile continental. Los festivos (HOL) no se
  * conocen aquí: se usa el horario del día de la semana.
  */
-type Range = { from: string; to: string };
+type Range = { from: string; to: string }; // «HHMM», o «SR» (salida del sol) / «SS» / «FCCV»
 type Day = { ranges: Range[]; closed: boolean; onRequest: boolean };
 export type Schedule = Day[]; // 0 = domingo … 6 = sábado (día UTC)
 
@@ -60,6 +60,16 @@ export function parseSchedule(notes: string[], summer: boolean): Schedule | null
       any = true;
       continue;
     }
+    if (t === "HJ" || t === "HJ/OR") {
+      // HJ: de salida a puesta del sol.
+      for (const d of current) {
+        if (fresh) sched[d].ranges = [];
+        sched[d].ranges.push({ from: "SR", to: "SS" });
+      }
+      fresh = false;
+      any = true;
+      continue;
+    }
     if (t === "WO" && tokens[i + 1] === "ATTN") { for (const d of current) sched[d].closed = true; any = true; i++; continue; }
     if (t === "O/R") { for (const d of current) sched[d].onRequest = true; any = true; continue; }
   }
@@ -85,7 +95,7 @@ function windows(sched: Schedule, dayStart: Date, p: LatLon): { start: Date; end
   if (day.closed) return [];
   return day.ranges.map((r) => {
     const at = (hhmm: string) => new Date(dayStart.getTime() + (Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(2))) * 60000);
-    const start = at(r.from);
+    const start = r.from === "SR" ? (sunTimes(new Date(dayStart.getTime() + 15 * 3600000), p).sunrise ?? at("1200")) : at(r.from);
     let end: Date;
     if (r.to === "FCCV" || r.to === "SS") {
       const s = sunTimes(new Date(start.getTime() + 3 * 3600000), p);
@@ -118,6 +128,13 @@ export function serviceStatus(notes: string[], hr: string, p: LatLon, now = new 
   if (cur) return { kind: "open", until: cur.end };
   if (sched[now.getUTCDay()].onRequest && !sched[now.getUTCDay()].ranges.length) return { kind: "request" };
   return { kind: "closed", opens: merged.find((w) => w.start > now)?.start ?? null };
+}
+
+/** Estado del aeródromo según la columna «horario de funcionamiento» de AD 3.1 («HJ», «MON-FRI BTN 1100-2000…»). */
+export function aerodromeStatus(hours: string, p: LatLon, now = new Date()): ServiceStatus | null {
+  if (/^H24\b/.test(hours)) return { kind: "h24" };
+  const text = hours.replace(/\bBTN\s*/g, "").replace(/(\d{3,4})-\s+(\d{4}|FCCV)/g, "$1-$2").replace(/\s+ó\s.*$/, "").replace(/\b(IVNO|VRNO)\b/g, "HR SER $1");
+  return serviceStatus([`HR SER ${text}`], "", p, now);
 }
 
 /** Frecuencia TIBA para usar fuera de horario, si las notas la dan. */
