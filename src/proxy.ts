@@ -1,13 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 // Puerta de acceso: toda la app pide usuario y contraseña (autenticación básica del navegador).
-// Las credenciales vienen de las variables de entorno RUMBO_USUARIO y RUMBO_CLAVE (en Vercel,
-// Settings → Environment Variables); nunca van en el código.
-// Si faltan, la app queda cerrada con un aviso, para que nunca quede abierta por error.
+// Por defecto vale el usuario de abajo y la clave cuyo resumen SHA-256 está en CLAVE_SHA256
+// (la clave en sí no está en el código). Para cambiarlos sin tocar código, crear en Vercel
+// (Settings → Environment Variables) RUMBO_USUARIO y RUMBO_CLAVE: si existen, mandan ellas.
 //
 // Sin conexión sigue funcionando: el service worker sirve lo guardado sin pasar por aquí.
 // El puente de MSFS reenvía el encabezado Authorization, así que el celular pide la clave
 // una vez y luego navega normal.
+
+const USUARIO = "fernando";
+const CLAVE_SHA256 = "b39985fea3e116fdeb8ea252c7746203c3a173f96ddb405552ba4fb33a950156";
+
+async function sha256(text: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 /** Comparación que tarda lo mismo acierte o no, para no dar pistas sobre la clave. */
 function sameText(a: string, b: string) {
@@ -36,19 +44,16 @@ const page = (title: string, body: string) =>
 <div style="max-width:340px;padding:24px;text-align:center"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1>
 <p style="color:#9aa8b8;line-height:1.5;margin:0">${body}</p></div></body></html>`;
 
-export function proxy(request: NextRequest) {
-  const user = process.env.RUMBO_USUARIO;
-  const pass = process.env.RUMBO_CLAVE;
+async function valid(given: [string, string] | null) {
+  if (!given) return false;
+  const envUser = process.env.RUMBO_USUARIO;
+  const envPass = process.env.RUMBO_CLAVE;
+  if (envUser && envPass) return sameText(given[0], envUser) && sameText(given[1], envPass);
+  return sameText(given[0], USUARIO) && sameText(await sha256(given[1]), CLAVE_SHA256);
+}
 
-  if (!user || !pass) {
-    return new NextResponse(
-      page("Rumbo está cerrado", "Falta configurar el usuario y la contraseña de acceso."),
-      { status: 503, headers: { "content-type": "text/html; charset=utf-8", "x-robots-tag": "noindex", "cache-control": "no-store" } },
-    );
-  }
-
-  const given = decodeBasic(request.headers.get("authorization"));
-  if (given && sameText(given[0], user) && sameText(given[1], pass)) return NextResponse.next();
+export async function proxy(request: NextRequest) {
+  if (await valid(decodeBasic(request.headers.get("authorization")))) return NextResponse.next();
 
   return new NextResponse(
     page("Rumbo es privado", "Necesitas usuario y contraseña para entrar. Recarga la página para intentarlo de nuevo."),
