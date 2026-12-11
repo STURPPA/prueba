@@ -155,7 +155,11 @@ def geometry(zid, text):
         cw = ((bearing(IQQ, a) - bearing(IQQ, c)) % 360) < 180
         ring = [a, b] + arc(IQQ, 92, bearing(IQQ, c), bearing(IQQ, a), cw)
         return ring + [ring[0]]
-    if zid == "SC-P10": return None  # arco 40 NM ARI: se usa el dibujo de la DGAC
+    if zid == "SC-P10":  # punto inicial, arco 40 NM centrado en VOR/DME ARI y luego los demás puntos
+        a, ari, *rest = pts
+        cw = ((bearing(ari, rest[0]) - bearing(ari, a)) % 360) < 180
+        ring = arc(ari, 40, bearing(ari, a), bearing(ari, rest[0]), cw) + rest
+        return ring + [ring[0]]
     if re.search(r"arco|siguiendo", text, re.I): raise ValueError(f"{zid}: arco sin tratar")
     if len(pts) < 3: raise ValueError(f"{zid}: {len(pts)} puntos")
     return polygon(pts)

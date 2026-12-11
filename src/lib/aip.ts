@@ -201,6 +201,8 @@ export function mainFreq(d: AipFreqs[string] | undefined): AipFreqService | unde
 export type AipAd3 = {
   name: string; sfc: string | null; rstg: string | null; lgt: string | null; ser: string | null;
   hours: string | null; adm: string | null; remarks: string | null; page: number | null;
+  /** Posición [lat, lon], elevación y pistas (largo × ancho en m) de la tabla AD 3.1. */
+  pos?: [number, number] | null; elevFt?: number | null; rwys?: { rwy: string; len: number | null; wid: number | null }[];
   /** Solo combustible, de AD 2.4, para aeropuertos con capítulo AD 2. */
   src?: "AD 2.4";
 };

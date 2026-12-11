@@ -1,4 +1,7 @@
-// Convierte las capas KMZ incluidas a GeoJSON listo para usar, para no procesar el KML en el teléfono.
+// Arma la capa incluida «Aeródromos de Chile» (GeoJSON listo para usar). Manda el AIP Chile Vol. I y II
+// (JSON de los scripts aip-*.py): todo lo que el AIP publica sale de ahí y su copia en el KMZ se borra.
+// Del KMZ quedan solo los elementos y datos que el AIP no trae (puntos visuales sin coordenadas en el AIP,
+// ATZ sin límites publicados, aeródromos que no figuran, región, uso y contactos).
 // Uso: node --experimental-strip-types scripts/build-capas.mjs
 import { readFileSync, writeFileSync } from "node:fs";
 import { DOMParser } from "linkedom";
@@ -145,7 +148,7 @@ function addAipVolcanoes(o) {
   if (!o.folders.includes(VOLC_FOLDER)) o.folders.splice(o.folders.indexOf(ENR55_FOLDER) + 1, 0, VOLC_FOLDER);
 }
 
-/** CTR clase D y ATZ que faltaban, transcritas del AIP (scripts/aip-ctr.py), con la frecuencia de la torre. */
+/** CTR clase D y ATZ transcritas del AIP (scripts/aip-ctr.py), con la frecuencia de la torre. */
 function addAipCtr(o) {
   const { ctr, atz } = JSON.parse(readFileSync("public/data/aip-ctr.json", "utf8"));
   const freqs = JSON.parse(readFileSync("public/data/aip-freqs.json", "utf8"));
@@ -166,17 +169,18 @@ function addAipCtr(o) {
       },
     });
   }
-  // ATZ de la DGAC: la frecuencia escrita a mano (p. ej. SCTB 118,7, que es la de rodaje) se cambia
-  // por la de la torre o AFIS publicada en el AIP.
+  // ATZ: las que el AIP publica reemplazan a las del KMZ. Quedan del KMZ las que el AIP no limita
+  // (SCLC, SCCV, FIZ SCSN), con la frecuencia de la torre o AFIS del AIP si la hay.
+  const atzStyle = o.data.features.find((f) => f.properties.folder === "ATZ").properties;
+  const aipAtz = new Set(atz.map((z) => z.icao));
+  o.data.features = o.data.features.filter((f) => f.properties.folder !== "ATZ" || !(f.properties.name.startsWith("ATZ ") && aipAtz.has(f.properties.name.split(" ").pop())));
   for (const f of o.data.features) {
     if (f.properties.folder !== "ATZ") continue;
-    const t = twr(f.properties.name.split(" ").pop());
-    if (t) f.properties.desc = `${t}\nFuente: AIP Chile (ENR 4.1).`;
+    const icao = f.properties.name.split(" ").pop();
+    const t = twr(icao) ?? (icao === "SCLC" ? "Vitacura: TIBA 133.1 MHz (AIP ENR 4.1)" : null);
+    f.properties.desc = [t ?? f.properties.desc, "Límites no publicados en el AIP: dibujo de la DGAC (KMZ)."].join("\n");
   }
-  const atzStyle = o.data.features.find((f) => f.properties.folder === "ATZ").properties;
-  const have = new Set(o.data.features.filter((f) => f.properties.folder === "ATZ").map((f) => f.properties.name.split(" ").pop()));
   for (const z of atz) {
-    if (have.has(z.icao)) continue;
     o.data.features.push({
       type: "Feature", geometry: ring(z.ring),
       properties: {
@@ -187,6 +191,92 @@ function addAipCtr(o) {
     });
   }
   if (!o.folders.includes(CTR)) o.folders.splice(o.folders.indexOf("ATZ"), 0, CTR);
+}
+
+/** Radioayudas del AIP (GEN 2.5 y ENR 4.1). Del KMZ quedan solo las que el AIP vigente no lista. */
+function addAipNavaids(o) {
+  const list = JSON.parse(readFileSync("public/data/aip-navaids.json", "utf8"));
+  const kind = (t) => (/NDB|^L$/.test(t) ? "NDB" : "VOR");
+  const have = new Set(list.map((n) => `${n.id}|${kind(n.type)}`));
+  const st = o.data.features.find((f) => f.properties.folder === "Radioayudas").properties;
+  o.data.features = o.data.features.filter((f) => {
+    if (f.properties.folder !== "Radioayudas") return true;
+    const t = /RADIOAYUDA: (.*)/.exec(f.properties.desc)?.[1] ?? "";
+    if (have.has(`${f.properties.name}|${kind(t.trim())}`)) return false;
+    f.properties.desc += "\nNo figura en el AIP vigente (GEN 2.5 / ENR 4.1): dato de la DGAC (KMZ), verificar.";
+    return true;
+  });
+  for (const n of list) {
+    o.data.features.push({
+      type: "Feature", geometry: { type: "Point", coordinates: [n.lon, n.lat] },
+      properties: {
+        name: n.id, folder: "Radioayudas", stroke: st.stroke, strokeWidth: st.strokeWidth, fill: st.fill, fillOpacity: st.fillOpacity, color: st.color,
+        desc: [`Radioayuda: ${n.type}`, `Frecuencia: ${n.freq}${n.ch ? ` (CH ${n.ch})` : ""}`,
+          n.ad ? `Aeródromo: ${n.ad}` : n.name ? `Estación: ${n.name}` : null,
+          n.scope ? `Alcance: ${n.scope === "AE" ? "aproximación y en ruta" : n.scope === "A" ? "aproximación" : "en ruta"}` : null,
+          `Fuente: AIP Chile ${n.src}.`].filter(Boolean).join("\n"),
+      },
+    });
+  }
+}
+
+/** Puntos visuales con coordenadas en el AIP (ENR 7.8) reemplazan a los del KMZ con el mismo nombre. */
+function addAipVfrPoints(o) {
+  const list = JSON.parse(readFileSync("public/data/aip-vfr-points.json", "utf8"));
+  const norm = (s) => s.toUpperCase().replace(/[^A-Z]/g, "");
+  const have = new Set(list.map((p) => norm(p.name)));
+  const FOLDER = "WPT Visuales Santiago";
+  const st = o.data.features.find((f) => f.properties.folder === FOLDER).properties;
+  o.data.features = o.data.features.filter((f) => !(f.properties.folder.startsWith("WPT Visuales") && have.has(norm(f.properties.name))));
+  for (const p of list) {
+    o.data.features.push({
+      type: "Feature", geometry: { type: "Point", coordinates: [p.lon, p.lat] },
+      properties: { name: p.name, folder: FOLDER, desc: `Punto ${p.point}: ${p.desc}\nFuente: AIP Chile ${p.src}.`,
+        stroke: st.stroke, strokeWidth: st.strokeWidth, fill: st.fill, fillOpacity: st.fillOpacity, color: st.color },
+    });
+  }
+}
+
+/**
+ * Aeródromos de AD 3.1 (AIP Vol. I): posición, elevación, pistas, servicios y contacto del AIP. Si el KMZ
+ * tenía el mismo aeródromo, de su ficha solo se agregan los datos que el AIP no trae (región, uso,
+ * contacto de combustible, teléfono, correo). Los aeródromos que el AIP no lista quedan como venían.
+ */
+const KMZ_ONLY = ["Región", "Uso", "Contacto combustible", "Teléfono", "Correo"];
+function addAipAerodromes(o) {
+  const ad3 = JSON.parse(readFileSync("public/data/aip-ad3.json", "utf8"));
+  const st = o.data.features.find((f) => f.properties.folder === "Aeródromos").properties;
+  const kmz = new Map();
+  o.data.features = o.data.features.filter((f) => {
+    if (f.properties.folder !== "Aeródromos" || f.geometry.type !== "Point") return true;
+    const icao = /^(SC[A-Z0-9]{2})\b/.exec(f.properties.name)?.[1];
+    if (!icao || !ad3[icao]?.pos) return true;
+    kmz.set(icao, f.properties.desc);
+    return false;
+  });
+  const title = (w) => w.replace(/\p{L}+/gu, (x) => x[0] + x.slice(1).toLowerCase());
+  for (const [icao, a] of Object.entries(ad3)) {
+    if (!a.pos) continue;
+    const [city, ...rest] = a.name.split("/");
+    const name = rest.length ? rest.join("/").trim() : a.name;
+    const extra = (kmz.get(icao) ?? "").split("\n").filter((l) => KMZ_ONLY.includes(l.split(":")[0].trim()));
+    o.data.features.push({
+      type: "Feature", geometry: { type: "Point", coordinates: [a.pos[1], a.pos[0]] },
+      properties: {
+        name: `${icao} - ${name}`, folder: "Aeródromos", stroke: st.stroke, strokeWidth: st.strokeWidth, fill: st.fill, fillOpacity: st.fillOpacity, color: st.color,
+        desc: [
+          rest.length ? `Ciudad (AIP): ${title(city.trim())}` : null,
+          a.elevFt != null ? `Elevación (AIP): ${a.elevFt} ft` : null,
+          ...a.rwys.map((r) => `Pista ${r.rwy} (AIP): ${r.len} × ${r.wid} m${a.sfc ? ` (${a.sfc})` : ""}`),
+          a.ser ? `Servicios (AIP): ${a.ser}` : null,
+          a.hours ? `Horario (AIP): ${a.hours} (UTC)` : null,
+          a.adm ? `Administrador y contacto (AIP): ${a.adm}` : null,
+          `Fuente: AIP Chile AD 3.1${a.page ? `, pág. ${a.page}` : ""}${extra.length ? "; región, uso y contactos de la DGAC (KMZ)" : ""}.`,
+          ...extra,
+        ].filter(Boolean).join("\n"),
+      },
+    });
+  }
 }
 
 for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
@@ -237,6 +327,9 @@ for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
   addAipCtr(o);
   addAipEnr55(o);
   addAipVolcanoes(o);
+  addAipNavaids(o);
+  addAipVfrPoints(o);
+  addAipAerodromes(o);
   o.data.features.forEach((f, i) => (f.properties.fid = i));
   writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
   console.log(out, o.data.features.length, "elementos", o.folders);
