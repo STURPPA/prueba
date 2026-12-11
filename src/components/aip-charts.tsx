@@ -117,7 +117,7 @@ export function AipCharts({ icao }: { icao: string }) {
           )}
           <button onClick={saveOffline} disabled={offline !== "idle"}
             className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-xs font-semibold text-muted disabled:opacity-70">
-            {offline === "idle" ? `Guardar las ${ad.charts.length} cartas para usar sin conexión` : offline === "loading" ? "Guardando cartas…" : "Cartas guardadas en este dispositivo ✓"}
+            {offline === "idle" ? (ad.charts.length === 1 ? "Guardar la carta para usar sin conexión" : `Guardar las ${ad.charts.length} cartas para usar sin conexión`) : offline === "loading" ? "Guardando cartas…" : "Cartas guardadas en este dispositivo ✓"}
           </button>
           <p className="mt-1.5 text-[11px] text-muted">AIP Chile (DGAC): Vol. I AMDT 68 · Vol. II AMDT 104 (26 NOV 2026). Verifica la vigencia y los NOTAM antes de volar.</p>
         </>
