@@ -13,7 +13,7 @@ import { useOverlays } from "./overlays-provider";
 import { CtrVfrMinima, RunwayWind } from "./runway-wind";
 import { SunInfo } from "./sun-info";
 import { TransitionInfo } from "./transition-info";
-import { useAipRunways } from "./use-aip-runways";
+import { useAipFreqs, useAipRunways } from "./use-aip-runways";
 import { declaredFor } from "@/lib/aip";
 
 export function AirportTitle({ a }: { a: Airport }) {
@@ -82,6 +82,7 @@ function InfoTab({ a }: { a: Airport }) {
   const { airportExtras } = useOverlays();
   const extras = airportExtras[a.ident] ?? [];
   const declared = useAipRunways(a.ident);
+  const aipFreqs = useAipFreqs(a.ident);
   // Datos de la DGAC (capa «Aeródromos de Chile») que repiten lo de arriba: no se muestran dos veces.
   // Elevación y pistas de la DGAC mandan sobre las de OurAirports cuando calzan.
   const dgac = extras.find((x) => x.props.desc.trim());
@@ -144,7 +145,25 @@ function InfoTab({ a }: { a: Airport }) {
           </ul>
         </section>
       )}
-      {a.freqs.length > 0 && (
+      {aipFreqs ? (
+        <section>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Frecuencias <span className="normal-case tracking-normal">· oficiales del AIP (ENR 4.1)</span></h3>
+          <ul className="divide-y divide-line rounded-xl bg-surface-2">
+            {aipFreqs.svc.map((s, i) => (
+              <li key={i} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="min-w-0">
+                  <span className="block">{s.label}</span>
+                  {(s.call || (s.hr && s.hr !== "H24")) && <span className="block truncate text-xs text-muted">{[s.call, s.hr && s.hr !== "H24" ? s.hr : ""].filter(Boolean).join(" · ")}</span>}
+                </span>
+                <span className="shrink-0 text-right font-mono text-base leading-tight">
+                  {s.freqs.map((f) => <span key={f} className={`block ${f.endsWith("121.500") ? "text-xs text-muted" : ""}`}>{f.endsWith("121.500") ? `${f} emerg.` : f}</span>)}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {aipFreqs.notes.length > 0 && <p className="mt-1 text-xs text-muted">{aipFreqs.notes.join(" ")} (UTC; IVNO invierno, VRNO verano)</p>}
+        </section>
+      ) : a.freqs.length > 0 && (
         <section>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Frecuencias</h3>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">

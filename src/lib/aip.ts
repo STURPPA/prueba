@@ -171,3 +171,27 @@ export function loadAipTransition(): Promise<Record<string, number>> {
     });
   return taCache;
 }
+
+export type AipFreqService = { ser: string; label: string; call: string; freqs: string[]; hr: string };
+export type AipFreqs = Record<string, { svc: AipFreqService[]; notes: string[] }>;
+let freqCache: Promise<AipFreqs> | null = null;
+
+/** Frecuencias oficiales de los aeródromos controlados y con AFIS (ENR 4.1, scripts/aip-freqs.py). */
+export function loadAipFreqs(): Promise<AipFreqs> {
+  freqCache ??= fetch("/data/aip-freqs.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP: ${r.status}`);
+      return r.json() as Promise<AipFreqs>;
+    })
+    .catch((e) => {
+      freqCache = null;
+      throw e;
+    });
+  return freqCache;
+}
+
+/** La frecuencia principal para llamar: torre, si no AFIS, si no la primera. */
+export function mainFreq(d: AipFreqs[string] | undefined): AipFreqService | undefined {
+  if (!d) return undefined;
+  return d.svc.find((s) => s.ser === "TWR") ?? d.svc.find((s) => s.ser === "AFIS") ?? d.svc[0];
+}
