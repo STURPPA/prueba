@@ -1,10 +1,11 @@
-export type AipChartType = "VAC" | "AD" | "IAC" | "SID" | "STAR" | "AD2";
+export type AipChartType = "VAC" | "VFR" | "AD" | "IAC" | "SID" | "STAR" | "AD2";
 export type AipChart = { type: AipChartType; label: string; pages: string[] };
 export type AipAerodrome = { name: string; charts: AipChart[] };
 export type AipIndex = { source: string; aerodromes: Record<string, AipAerodrome> };
 
 export const AIP_TYPE_LABEL: Record<AipChartType, string> = {
   VAC: "VAC",
+  VFR: "Rutas VFR",
   AD: "Aeródromo",
   IAC: "Aproximación (IAC)",
   SID: "Salidas (SID)",

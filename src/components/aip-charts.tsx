@@ -10,7 +10,7 @@ import { useNav } from "./nav-provider";
 import { buildRoute } from "@/lib/proc-route";
 import { IconClose, IconMinus, IconPlus } from "./icons";
 
-const TYPE_ORDER: AipChartType[] = ["VAC", "AD", "IAC", "SID", "STAR", "AD2"];
+const TYPE_ORDER: AipChartType[] = ["VAC", "VFR", "AD", "IAC", "SID", "STAR", "AD2"];
 
 export function useAipAerodrome(icao: string | undefined) {
   const [ad, setAd] = useState<AipAerodrome | null>(null);
@@ -113,6 +113,11 @@ export function AipCharts({ icao }: { icao: string }) {
             <p className="mt-1.5 text-[11px] text-muted">
               Toca un procedimiento (morado) para cargar todos sus puntos con altitudes y velocidades; los arcos (RF) se dibujan rectos.
               Las cartas convencionales (VOR, ILS) no traen tabla de puntos: de ellas se listan los fijos con nombre para que los sumes a la ruta en el orden de la carta.
+            </p>
+          )}
+          {current === "VFR" && (
+            <p className="mt-1.5 text-[11px] text-muted">
+              Rutas visuales y procedimientos VFR locales del AIP Chile Vol. I (ENR 7), con puntos de llamada, altitudes y frecuencias.
             </p>
           )}
           <button onClick={saveOffline} disabled={offline !== "idle"}
