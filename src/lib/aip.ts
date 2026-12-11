@@ -155,3 +155,19 @@ export function declaredFor(data: AipRunways[string] | undefined, end: string) {
   const k = Object.keys(data.rwy).find((x) => norm(x) === norm(end));
   return k ? data.rwy[k] : null;
 }
+
+let taCache: Promise<Record<string, number>> | null = null;
+
+/** Altitud de transición (ft) de cada aeródromo según sus cartas (scripts/aip-transition.py). */
+export function loadAipTransition(): Promise<Record<string, number>> {
+  taCache ??= fetch("/data/aip-ta.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP: ${r.status}`);
+      return r.json() as Promise<Record<string, number>>;
+    })
+    .catch((e) => {
+      taCache = null;
+      throw e;
+    });
+  return taCache;
+}

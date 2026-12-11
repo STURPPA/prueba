@@ -12,6 +12,7 @@ import { AeroCams } from "./aero-cams";
 import { useOverlays } from "./overlays-provider";
 import { CtrVfrMinima, RunwayWind } from "./runway-wind";
 import { SunInfo } from "./sun-info";
+import { TransitionInfo } from "./transition-info";
 import { useAipRunways } from "./use-aip-runways";
 import { declaredFor } from "@/lib/aip";
 
@@ -67,7 +68,7 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
         ))}
       </div>
       {current === "info" && <InfoTab a={a} />}
-      {current === "clima" && <div className="space-y-3"><CtrVfrMinima a={a} metarRaw={aero.data?.metar?.raw} /><AeroInfo icao={a.ident} part="wx" aero={aero} /><RunwayWind a={a} metarRaw={aero.data?.metar?.raw} /></div>}
+      {current === "clima" && <div className="space-y-3"><CtrVfrMinima a={a} metarRaw={aero.data?.metar?.raw} /><AeroInfo icao={a.ident} part="wx" aero={aero} /><RunwayWind a={a} metarRaw={aero.data?.metar?.raw} /><TransitionInfo icao={a.ident} metarRaw={aero.data?.metar?.raw} /></div>}
       {current === "notam" && <AeroInfo icao={a.ident} part="notam" aero={aero} />}
       {current === "cartas" && <AipCharts icao={a.ident} />}
       {current === "camaras" && <AeroCams icao={a.ident} />}
