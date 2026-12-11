@@ -28,8 +28,10 @@ export type Waypoint = LatLon & {
   note?: string;
   /** Procedimiento del AIP del que viene el punto. */
   proc?: "SID" | "STAR" | "IAC" | "AWY";
-  /** Altitud (ft) del tramo que llega a este punto; sin valor, se usa la altitud de crucero. */
+  /** Altitud (ft) del tramo que llega a este punto, puesta a mano; manda sobre la automática. */
   legAltFt?: number;
+  /** Altitud (ft) calculada para ese tramo (terreno + nivel de crucero, o el perfil del procedimiento). */
+  autoAltFt?: number;
 };
 
 export type TrackPoint = [lon: number, lat: number, altFt: number | null, time: number];
@@ -97,6 +99,8 @@ export type Settings = {
   glideReserveFt: number;
   /** Considerar el viento pronosticado en el anillo. */
   glideWind: boolean;
+  /** Altitud de cada tramo calculada sola según terreno, rumbo y procedimientos. */
+  autoAlt: boolean;
 };
 
 export type AppMode = "nav" | "sim";
@@ -140,7 +144,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true, autoAlt: true };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

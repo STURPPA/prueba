@@ -742,7 +742,7 @@ type OverlayData = {
   profile?: number[];
 };
 
-type RoutePt = LatLon & { name?: string; ident?: string; note?: string; proc?: string; legAltFt?: number };
+type RoutePt = LatLon & { name?: string; ident?: string; note?: string; proc?: string; legAltFt?: number; autoAltFt?: number };
 
 function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCollection | null) {
   const set = (id: string, fc: GeoJSON.FeatureCollection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(fc);
