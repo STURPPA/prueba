@@ -119,6 +119,13 @@ function addAipCtr(o) {
       },
     });
   }
+  // ATZ de la DGAC: la frecuencia escrita a mano (p. ej. SCTB 118,7, que es la de rodaje) se cambia
+  // por la de la torre o AFIS publicada en el AIP.
+  for (const f of o.data.features) {
+    if (f.properties.folder !== "ATZ") continue;
+    const t = twr(f.properties.name.split(" ").pop());
+    if (t) f.properties.desc = `${t}\nFuente: AIP Chile (ENR 4.1).`;
+  }
   const atzStyle = o.data.features.find((f) => f.properties.folder === "ATZ").properties;
   const have = new Set(o.data.features.filter((f) => f.properties.folder === "ATZ").map((f) => f.properties.name.split(" ").pop()));
   for (const z of atz) {
