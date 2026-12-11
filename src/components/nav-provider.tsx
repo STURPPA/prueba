@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { flightStats } from "@/lib/flight-stats";
+import { nativeTrack, type NativePoint } from "@/lib/native-track";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait";
@@ -121,7 +122,7 @@ type NavState = {
   activateRoute: (fromIndex?: number) => void;
   replaceRoute: (wps: Omit<Waypoint, "id">[]) => void;
   startRecording: () => void;
-  stopRecording: () => void;
+  stopRecording: () => Promise<void>;
   deleteFlight: (id: string) => void;
   updateSettings: (patch: Partial<Settings>) => void;
 };
@@ -148,6 +149,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   const [flights, setFlights] = useState<Flight[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const lastFix = useRef<Fix | null>(null);
+  const nativeOn = useRef(false);
 
   // Cargar estado persistido una vez montado en el navegador.
   useEffect(() => {
@@ -204,15 +206,8 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     if (next.trk == null && next.gsKt != null && next.gsKt > 3 && prev?.trk != null) next.trk = prev.trk;
     lastFix.current = next;
     setFix(next);
-    setRecording((rec) => {
-      if (!rec) return rec;
-      const last = rec[rec.length - 1];
-      if (last && next.time - last[3] < 1000) return rec;
-      // A la traza solo entran posiciones de GPS precisas.
-      if (next.accuracyM != null && next.accuracyM > RECORD_ACCURACY_M) return rec;
-      if (last && distanceNm({ lon: last[0], lat: last[1] }, next) < 0.003) return rec;
-      return [...rec, [round5(next.lon), round5(next.lat), next.altFt == null ? null : Math.round(next.altFt), next.time]];
-    });
+    // Con la grabación nativa activa, los puntos los entrega la app (también con la pantalla bloqueada).
+    if (!nativeOn.current) setRecording((rec) => (rec ? addPoint(rec, next.lon, next.lat, next.altFt, next.time, next.accuracyM) : rec));
   }, []);
 
   // Persistir la última posición cada cierto tiempo, para centrar el mapa al abrir.
@@ -361,15 +356,41 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     };
   }, [recordingStart]);
 
+  // App de iPad/iPhone: grabación nativa, que sigue con la pantalla bloqueada. Los puntos se recogen cada
+  // 3 s mientras Rumbo está a la vista y apenas vuelve a estarlo.
+  useEffect(() => {
+    if (!recordingStart || settings.sim || settings.demo || !nativeTrack.available()) return;
+    let alive = true;
+    const merge = (pts: NativePoint[]) => {
+      if (!alive || !pts.length) return;
+      setRecording((rec) => (rec ? pts.reduce((r, p) => addPoint(r, p[0], p[1], p[2], p[3], p[4]), rec) : rec));
+    };
+    nativeTrack.start().then(() => { if (alive) nativeOn.current = true; }, () => { nativeOn.current = false; });
+    const pull = () => { if (document.visibilityState === "visible" && nativeOn.current) nativeTrack.drain().then(merge, () => {}); };
+    const t = setInterval(pull, 3000);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      alive = false;
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", pull);
+    };
+  }, [recordingStart, settings.sim, settings.demo]);
+
   const startRecording = useCallback(() => {
     setRecordingStart(Date.now());
     const f = lastFix.current;
     setRecording(f ? [[round5(f.lon), round5(f.lat), f.altFt == null ? null : Math.round(f.altFt), Date.now()]] : []);
   }, []);
 
-  const stopRecording = useCallback(() => {
-    if (recording && recordingStart && recording.length > 1) {
-      const { distNm: dist, maxAltFt: maxAlt, maxGsKt: maxGs } = flightStats(recording);
+  const stopRecording = useCallback(async () => {
+    let points = recording;
+    if (nativeOn.current) {
+      nativeOn.current = false;
+      const last = await nativeTrack.stop().catch(() => [] as NativePoint[]);
+      if (points) points = last.reduce((r, p) => addPoint(r, p[0], p[1], p[2], p[3], p[4]), points);
+    }
+    if (points && recordingStart && points.length > 1) {
+      const { distNm: dist, maxAltFt: maxAlt, maxGsKt: maxGs } = flightStats(points);
       const flight: Flight = {
         id: uid(),
         start: recordingStart,
@@ -377,7 +398,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
         distNm: dist,
         maxAltFt: maxAlt,
         maxGsKt: maxGs,
-        points: recording,
+        points,
       };
       setFlights((f) => [flight, ...f]);
     }
@@ -417,6 +438,16 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 const BAD_ACCURACY_M = 100;
 /** Precisión mínima para guardar un punto en la traza. */
 const RECORD_ACCURACY_M = 50;
+
+/** Agrega un punto a la traza si es preciso y se movió lo suficiente (1 s y 5 m desde el anterior). */
+function addPoint(rec: TrackPoint[], lon: number, lat: number, altFt: number | null, time: number, accuracyM: number | null): TrackPoint[] {
+  const last = rec[rec.length - 1];
+  if (last && time - last[3] < 1000) return rec;
+  // A la traza solo entran posiciones de GPS precisas.
+  if (accuracyM != null && accuracyM > RECORD_ACCURACY_M) return rec;
+  if (last && distanceNm({ lon: last[0], lat: last[1] }, { lon, lat }) < 0.003) return rec;
+  return [...rec, [round5(lon), round5(lat), altFt == null ? null : Math.round(altFt), time]];
+}
 
 const round5 = (v: number) => Math.round(v * 1e5) / 1e5;
 
