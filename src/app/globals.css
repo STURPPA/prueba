@@ -17,6 +17,24 @@
   --font-mono: var(--font-mono-nums), ui-monospace, monospace;
 }
 
+/* Modo día: fondo claro y colores más oscuros para leer con sol directo en cabina. */
+html[data-theme="dia"] {
+  --color-bg: #f3f5f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #e9edf2;
+  --color-surface-3: #d7dee7;
+  --color-line: #c3ccd7;
+  --color-text: #0b1420;
+  --color-muted: #4b596a;
+  --color-accent: #0068b5;
+  --color-route: #b0129a;
+  --color-good: #0f7a3d;
+  --color-warn: #a65f00;
+  --color-bad: #c81e36;
+  color-scheme: light;
+}
+html { color-scheme: dark; }
+
 html,
 body {
   height: 100%;
@@ -30,12 +48,12 @@ body {
 .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
 
 .maplibregl-ctrl-attrib {
-  background: rgb(10 14 19 / 0.7) !important;
+  background: color-mix(in srgb, var(--color-bg) 70%, transparent) !important;
   color: var(--color-muted);
   font-size: 10px;
 }
 .maplibregl-ctrl-attrib a { color: var(--color-muted) !important; }
-.maplibregl-ctrl-attrib-button { filter: invert(1); }
+html:not([data-theme="dia"]) .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
 /* La atribución del mapa va sobre la barra de acciones, no debajo de ella. */
-.maplibregl-ctrl-bottom-right { bottom: 112px; }
+.maplibregl-ctrl-bottom-right { bottom: 124px; }

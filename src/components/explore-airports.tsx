@@ -25,8 +25,8 @@ export function ExploreAirports() {
 
   if (open) {
     return (
-      <div className="p-4">
-        <button onClick={() => setOpen(null)} className="mb-3 text-sm text-accent">‹ Volver</button>
+      <div className="mx-auto max-w-2xl bg-surface p-4 [--tabs-top:4.5rem] md:my-4 md:rounded-2xl md:border md:border-line">
+        <button onClick={() => setOpen(null)} className="mb-3 min-h-11 text-base font-semibold text-accent">‹ Volver a la lista</button>
         <AirportTitle a={open} />
         <div className="my-4 grid grid-cols-2 gap-2">
           <Button variant="route" onClick={() => { directTo(toWaypoint(open)); router.push("/"); }}>Direct-To</Button>
@@ -38,7 +38,7 @@ export function ExploreAirports() {
   }
 
   return (
-    <div className="p-4">
+    <div className="mx-auto max-w-2xl p-4">
       <SearchBox value={q} onChange={setQ} />
       {error && <p className="text-sm text-bad">{error}</p>}
       {!airports && !error && <p className="text-sm text-muted">Cargando aeródromos…</p>}
@@ -51,7 +51,7 @@ export function ExploreAirports() {
         <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
           {results.map((a) => (
             <li key={a.ident}>
-              <button onClick={() => setOpen(a)} className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-surface-3">
+              <button onClick={() => setOpen(a)} className="flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left active:bg-surface-3">
                 <span className="w-[4.5rem] shrink-0 truncate font-mono text-sm font-bold whitespace-nowrap">{a.ident}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">{a.name}</span>

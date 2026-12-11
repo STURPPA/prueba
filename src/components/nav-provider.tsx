@@ -70,6 +70,10 @@ export type Settings = {
   mode: AppMode | null;
   /** Mostrar la bienvenida (elegir modo) cada vez que se abre la app. */
   askMode: boolean;
+  /** Colores de la app: "noche" (oscuro, por defecto) o "dia" (claro, para leer al sol). */
+  theme: "noche" | "dia";
+  /** En iPad y PC: panel de la ruta abierto a la izquierda del mapa. */
+  routePanel: boolean;
 };
 
 export type AppMode = "nav" | "sim";
@@ -111,7 +115,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -153,6 +157,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => { if (hydrated) saveJSON("rumbo.route", route); }, [hydrated, route]);
   useEffect(() => { if (hydrated) saveJSON("rumbo.flights", flights); }, [hydrated, flights]);
   useEffect(() => { if (hydrated) saveJSON("rumbo.settings", settings); }, [hydrated, settings]);
+  useEffect(() => { document.documentElement.dataset.theme = settings.theme; }, [settings.theme]);
   useEffect(() => {
     if (!hydrated) return;
     saveJSON("rumbo.recording", recording && recordingStart ? { start: recordingStart, points: recording } : null);
