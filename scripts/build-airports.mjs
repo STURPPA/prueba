@@ -55,7 +55,7 @@ for (const a of read("airports.csv")) {
   const lat = Number(a.latitude_deg), lon = Number(a.longitude_deg);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
   const ident = a.icao_code || a.gps_code || a.ident;
-  out.push([
+  out.push(Object.assign([
     ident,
     a.name,
     t,
@@ -66,7 +66,53 @@ for (const a of read("airports.csv")) {
     a.municipality,
     runways.get(a.id) ?? [],
     freqs.get(a.id) ?? [],
-  ]);
+  ], { srcId: a.id }));
+}
+
+// Códigos repetidos: OurAirports a veces da el mismo gps_code a dos aeródromos (p. ej. SCAD
+// en Talagante y en Ovalle). La app busca por código, así que el código queda para quien lo tiene
+// como OACI (o como identificador propio) y los demás usan su identificador de OurAirports.
+// También se quitan frecuencias repetidas.
+const dgacCoords = new Map();
+try {
+  const capa = JSON.parse(readFileSync("public/data/capas/aerodromos-chile.json", "utf8"));
+  for (const f of capa.data?.features ?? []) {
+    const m = /^(SC[A-Z0-9]{2}) - /.exec(f.properties?.name ?? "");
+    if (m && f.geometry?.type === "Point") dgacCoords.set(m[1], [...(dgacCoords.get(m[1]) ?? []), f.geometry.coordinates]);
+  }
+} catch {}
+{
+  const csvRows = new Map(read("airports.csv").map((a) => [a.id, a]));
+  const byIdent = new Map();
+  out.forEach((row, i) => byIdent.set(row[0], [...(byIdent.get(row[0]) ?? []), i]));
+  for (const [id, idx] of byIdent) {
+    if (idx.length < 2) continue;
+    const src = idx.map((i) => csvRows.get(out[i].srcId));
+    // En Chile manda la capa de la DGAC: el código es del aeródromo que está donde ella dice.
+    const dgac = dgacCoords.get(id) ?? [];
+    let holder = idx.findIndex((i) => dgac.some((c) => Math.abs(out[i][3] - c[1]) < 0.02 && Math.abs(out[i][4] - c[0]) < 0.02));
+    if (holder < 0) holder = src.findIndex((a) => a.icao_code === id);
+    if (holder < 0) holder = src.findIndex((a) => a.ident === id);
+    idx.forEach((i, k) => {
+      if (k !== holder) out[i][0] = src[k].ident === id ? `${src[k].iso_country}-${src[k].id}` : src[k].ident;
+    });
+  }
+  // Código chileno que la DGAC asignó a otro aeródromo lejano (p. ej. SCKN es Pirihueico, no
+  // Licancel): el de OurAirports usa su identificador interno.
+  for (const row of out) {
+    const dgac = row[6] === "CL" ? dgacCoords.get(row[0]) : null;
+    if (dgac && dgac.every((c) => Math.abs(row[3] - c[1]) + Math.abs(row[4] - c[0]) > 0.5)) row[0] = `CL-${row.srcId}`;
+  }
+  const taken = new Set();
+  for (const row of out) {
+    if (taken.has(row[0])) row[0] = `${row[6]}-${row.srcId}`;
+    taken.add(row[0]);
+  }
+  for (const row of out) {
+    const seen = new Set();
+    row[9] = row[9].filter((f) => !seen.has(f.join("|")) && seen.add(f.join("|")));
+    delete row.srcId;
+  }
 }
 
 // Archivo principal (se carga al abrir la app): aeródromos medianos y grandes de todo el mundo y

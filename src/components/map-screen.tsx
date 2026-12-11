@@ -7,7 +7,7 @@ import { InstrumentBar } from "./instrument-bar";
 import { ChartOverlayChip } from "./chart-overlay-controls";
 import { useNav } from "./nav-provider";
 import { Button, Sheet } from "./sheet";
-import { AirportInfo, AirportTitle } from "./airport-details";
+import { AirportInfo, AirportTitle, type AirportTab } from "./airport-details";
 import { DirectToPanel, NearestPanel, RoutePanel, toWaypoint } from "./panels";
 import { RouteEditor } from "./route-editor";
 import { AipCharts } from "./aip-charts";
@@ -20,18 +20,20 @@ import { DEFAULT_POSITION, formatCoord, type LatLon } from "@/lib/geo";
 import { loadAirports, type Airport } from "@/lib/airports";
 import {
   IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop, IconWind, IconDownload,
+  IconSun, IconMoon, IconPanelLeft,
 } from "./icons";
 
 import { OfflinePanel, useOnline } from "./offline-panel";
+import { EmergencyPanel } from "./emergency-panel";
 const WindyPanel = dynamic(() => import("./windy-panel").then((m) => m.WindyPanel), { ssr: false });
 const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: false });
 
 type Panel =
-  | { kind: "airport"; airport: Airport }
+  | { kind: "airport"; airport: Airport; tab?: AirportTab }
   | { kind: "point"; point: LatLon; name?: string }
   | { kind: "import"; wps: Omit<Waypoint, "id">[] }
   | { kind: "feature"; props: OverlayProps; point: LatLon | null }
-  | { kind: "direct" | "nearest" | "route" | "layers" }
+  | { kind: "direct" | "nearest" | "route" | "layers" | "sos" }
   | { kind: "windy"; center: LatLon }
   | { kind: "offline" }
   | null;
@@ -81,6 +83,13 @@ export function MapScreen({ visible }: { visible: boolean }) {
     setPanel(null);
   };
 
+  /** Abre la ficha de un aeródromo por su OACI, en una pestaña (atajos de Clima y Cartas del panel de ruta). */
+  const openAirport = async (ident: string, tab?: AirportTab) => {
+    const list = await loadAirports().catch(() => [] as Airport[]);
+    const a = list.find((x) => x.ident === ident);
+    if (a) setPanel({ kind: "airport", airport: a, tab });
+  };
+
   const pickAirport = (a: Airport) => {
     setPanel({ kind: "airport", airport: a });
     setFollow(false);
@@ -89,15 +98,20 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
   return (
     <div className={`absolute inset-0 flex ${visible ? "" : "invisible"}`}>
-      <aside className="pt-safe hidden w-[400px] shrink-0 flex-col border-r border-line bg-bg md:flex">
-        <div className="border-b border-line px-5 py-4">
-          <h1 className="text-xl font-bold">Planificar vuelo</h1>
-          <p className="text-sm text-muted">Arma la ruta aquí y envíala al celular con un código QR.</p>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          <RouteEditor onNavigate={() => setFollow(true)} />
-        </div>
-      </aside>
+      {settings.routePanel && (
+        <aside className="pt-safe hidden w-[380px] shrink-0 flex-col border-r border-line bg-bg md:flex lg:w-[400px]">
+          <div className="flex items-center gap-3 border-b border-line py-3 pr-3 pl-5">
+            <h1 className="flex-1 text-xl font-bold">Ruta</h1>
+            <button onClick={() => updateSettings({ routePanel: false })} aria-label="Ocultar el panel de ruta" title="Ocultar el panel (mapa a pantalla completa)"
+              className="flex min-h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-sm font-semibold text-muted active:bg-surface-3">
+              <IconPanelLeft width={20} height={20} /> Ocultar
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <RouteEditor onNavigate={() => setFollow(true)} onOpenAirport={openAirport} />
+          </div>
+        </aside>
+      )}
       <div className="relative min-w-0 flex-1">
       <NavMap
         ref={mapRef}
@@ -114,29 +128,50 @@ export function MapScreen({ visible }: { visible: boolean }) {
 
         {recording && recordingStart && <RecordingBadge start={recordingStart} />}
 
-        <div className="flex flex-1 items-start justify-between gap-2 p-3">
-          <ChartOverlayChip />
-          <div className="pointer-events-auto ml-auto flex flex-col gap-2">
-            <MapButton label={trackUp ? "Track arriba" : "Norte arriba"} onClick={() => setTrackUp((v) => !v)}>
-              {trackUp ? <span className="text-[11px] font-bold">TRK</span> : <IconNorth width={20} height={20} className="text-bad" />}
-            </MapButton>
-            <MapButton label={settings.terrain3d ? "Vista 2D" : "Vista 3D"} active={settings.terrain3d}
-              onClick={() => updateSettings({ terrain3d: !settings.terrain3d })}>
-              <span className="text-[12px] font-bold">3D</span>
-            </MapButton>
-            <MapButton label="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={20} height={20} /></MapButton>
-            <MapButton label="Windy" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={20} height={20} /></MapButton>
-            {settings.mode !== "sim" && <MapButton label={online ? "Usar sin conexión" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={20} height={20} /></MapButton>}
-            <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={20} height={20} /></MapButton>
-            <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={20} height={20} /></MapButton>
-            <MapButton label="Centrar en el avión" active={follow} disabled={!fix}
-              onClick={() => { setFollow(true); if (fix) mapRef.current?.flyTo(fix); }}>
-              <IconCrosshair width={20} height={20} />
-            </MapButton>
+        <div className="flex min-h-0 flex-1 items-stretch justify-between gap-2 p-3">
+          <div className="flex flex-col items-start gap-2">
+            {!settings.routePanel && (
+              <button onClick={() => updateSettings({ routePanel: true })}
+                className="pointer-events-auto hidden min-h-12 items-center gap-2 rounded-xl border border-line bg-surface/90 px-4 text-sm font-semibold shadow-lg backdrop-blur active:bg-surface-3 md:flex">
+                <IconPanelLeft width={20} height={20} /> Ruta
+                {nav.route.length > 0 && <span className="rounded-full bg-route px-2 text-xs text-white">{nav.route.length}</span>}
+              </button>
+            )}
+            <ChartOverlayChip />
+          </div>
+          {/* Vista y capas arriba; zoom y centrar abajo, cerca del pulgar. */}
+          <div className="pointer-events-auto ml-auto flex flex-col justify-between gap-2 overflow-y-auto">
+            <div className="flex flex-col gap-2">
+              <MapButton label={trackUp ? "Track arriba (toca para norte arriba)" : "Norte arriba (toca para track arriba)"} caption={trackUp ? "Track" : "Norte"} onClick={() => setTrackUp((v) => !v)}>
+                {trackUp ? <span className="text-[13px] font-bold">TRK</span> : <IconNorth width={22} height={22} className="text-bad" />}
+              </MapButton>
+              <MapButton label={settings.terrain3d ? "Pasar a vista 2D" : "Pasar a vista 3D"} caption="Vista" active={settings.terrain3d}
+                onClick={() => updateSettings({ terrain3d: !settings.terrain3d })}>
+                <span className="text-[14px] font-bold">{settings.terrain3d ? "3D" : "2D"}</span>
+              </MapButton>
+              <MapButton label="Capas del mapa" caption="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={22} height={22} /></MapButton>
+              <MapButton label="Viento (Windy)" caption="Viento" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={22} height={22} /></MapButton>
+              {settings.mode !== "sim" && <MapButton label={online ? "Usar sin conexión" : "Sin señal"} caption={online ? "Offline" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={22} height={22} /></MapButton>}
+              <MapButton label="Emergencia: códigos, 121.5, salvamento y aeródromo más cercano" caption="Emergencia" onClick={() => setPanel({ kind: "sos" })}>
+                <span className="text-[13px] font-extrabold text-bad">SOS</span>
+              </MapButton>
+              <MapButton label={settings.theme === "dia" ? "Pasar a modo noche" : "Pasar a modo día"} caption={settings.theme === "dia" ? "Noche" : "Día"}
+                onClick={() => updateSettings({ theme: settings.theme === "dia" ? "noche" : "dia" })}>
+                {settings.theme === "dia" ? <IconMoon width={22} height={22} /> : <IconSun width={22} height={22} />}
+              </MapButton>
+            </div>
+            <div className="flex flex-col gap-2">
+              <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={24} height={24} /></MapButton>
+              <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={24} height={24} /></MapButton>
+              <MapButton label="Centrar en el avión" active={follow} disabled={!fix}
+                onClick={() => { setFollow(true); if (fix) mapRef.current?.flyTo(fix); }}>
+                <IconCrosshair width={24} height={24} />
+              </MapButton>
+            </div>
           </div>
         </div>
 
-        <div className="pointer-events-auto grid grid-cols-4 gap-2 px-3 pb-3 md:mx-auto md:w-[520px] md:grid-cols-3">
+        <div className="pointer-events-auto grid grid-cols-4 gap-2 px-3 pb-3 md:mx-auto md:w-full md:max-w-[560px] md:grid-cols-3">
           <Action label="Direct-To" onClick={() => setPanel({ kind: "direct" })} highlight={!!nav.target}><IconDirect /></Action>
           <Action label="Cercanos" onClick={() => setPanel({ kind: "nearest" })}><IconNearest /></Action>
           <Action label="Ruta" className="md:hidden" onClick={() => setPanel({ kind: "route" })} badge={nav.route.length || undefined}><IconRoute /></Action>
@@ -149,8 +184,8 @@ export function MapScreen({ visible }: { visible: boolean }) {
       </div>
 
       {panel?.kind === "airport" && (
-        <Sheet title={<AirportTitle a={panel.airport} />} onClose={() => setPanel(null)}>
-          <div className="mb-4 grid grid-cols-2 gap-2">
+        <Sheet full title={<AirportTitle a={panel.airport} />} onClose={() => setPanel(null)} actions={
+          <div className="grid grid-cols-2 gap-2">
             <Button variant="route" onClick={() => { directTo(toWaypoint(panel.airport)); setPanel(null); setFollow(true); }}>
               <IconDirect width={18} height={18} /> Direct-To
             </Button>
@@ -158,7 +193,8 @@ export function MapScreen({ visible }: { visible: boolean }) {
               <IconRoute width={18} height={18} /> Añadir a ruta
             </Button>
           </div>
-          <AirportInfo a={panel.airport} />
+        }>
+          <AirportInfo key={`${panel.airport.ident}:${panel.tab ?? ""}`} a={panel.airport} tab={panel.tab} />
         </Sheet>
       )}
 
@@ -217,9 +253,10 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </Sheet>
       )}
 
-      {panel?.kind === "direct" && <DirectToPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
+      {panel?.kind === "direct" && <DirectToPanel onClose={() => { setPanel(null); setFollow(true); }} onPick={pickAirport} />}
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
-      {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} />}
+      {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} onOpenAirport={openAirport} />}
+      {panel?.kind === "sos" && <EmergencyPanel onClose={() => setPanel(null)} onDirect={() => { setPanel(null); setFollow(true); }} />}
       {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}
       {panel?.kind === "offline" && <OfflinePanel onClose={() => setPanel(null)} getBounds={() => mapRef.current?.getBounds() ?? null} />}
       {panel?.kind === "windy" && <WindyPanel center={panel.center} onClose={() => setPanel(null)} />}
@@ -243,7 +280,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
             <IconPlane width={18} height={18} /> Esperando el simulador
             <button onClick={() => setGpsHintClosed(true)} className="ml-auto text-muted" aria-label="Cerrar aviso"><IconClose width={18} height={18} /></button>
           </p>
-          <p className="mt-1 text-muted">Abre el puente (iniciar.bat) en el PC del simulador y entra a un vuelo. Las instrucciones y la descarga están en <a href="/perfil" className="text-accent">Perfil</a>.</p>
+          <p className="mt-1 text-muted">Abre el puente (iniciar.bat) en el PC del simulador y entra a un vuelo. Las instrucciones y la descarga están en <a href="/perfil" className="text-accent">Ajustes</a>.</p>
         </div>
       )}
       </div>
@@ -270,11 +307,13 @@ function FeatureDescription({ text }: { text: string }) {
 
 const shortCoord = (p: LatLon) => `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`;
 
-function MapButton({ children, label, onClick, active, disabled, warn }: { children: React.ReactNode; label: string; onClick: () => void; active?: boolean; disabled?: boolean; warn?: boolean }) {
+function MapButton({ children, label, caption, onClick, active, disabled, warn }: { children: React.ReactNode; label: string; caption?: string; onClick: () => void; active?: boolean; disabled?: boolean; warn?: boolean }) {
   return (
     <button aria-label={label} title={label} onClick={onClick} disabled={disabled}
-      className={`flex size-11 items-center justify-center rounded-xl border border-line shadow-lg backdrop-blur disabled:opacity-40 ${active ? "bg-accent text-bg" : warn ? "bg-warn text-bg" : "bg-surface/90 active:bg-surface-3"}`}>
+      className={`flex w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-line shadow-lg backdrop-blur disabled:opacity-40 md:w-14 ${caption ? "h-12 md:h-[60px]" : "h-12 md:h-14"} ${
+        active ? "bg-accent text-bg" : warn ? "bg-warn text-bg" : "bg-surface/90 active:bg-surface-3"}`}>
       {children}
+      {caption && <span className="hidden text-[10px] leading-none font-semibold md:block">{caption}</span>}
     </button>
   );
 }
@@ -282,7 +321,7 @@ function MapButton({ children, label, onClick, active, disabled, warn }: { child
 function Action({ children, label, onClick, highlight, danger, badge, className = "" }: { children: React.ReactNode; label: string; onClick: () => void; highlight?: boolean; danger?: boolean; badge?: number; className?: string }) {
   return (
     <button onClick={onClick}
-      className={`${className} relative flex flex-col items-center gap-1 rounded-xl border py-2 text-xs font-semibold shadow-lg backdrop-blur active:scale-95 ${
+      className={`${className} relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-semibold shadow-lg backdrop-blur active:scale-95 md:min-h-16 md:text-sm ${
         danger ? "border-bad bg-bad/20 text-bad" : highlight ? "border-route bg-route/20 text-route" : "border-line bg-surface/90"}`}>
       {children}
       {label}
