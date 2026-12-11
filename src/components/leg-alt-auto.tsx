@@ -8,10 +8,13 @@ import { legTerrain, minSafeAlt, terrainRule, type LegTerrain } from "@/lib/terr
 import { parseRestriction, routeProfile } from "@/lib/route-profile";
 import { isProcLeg, pointCruise, routeIsVfr } from "@/lib/leg-alt";
 import { loadAirports } from "@/lib/airports";
+import { airwayLimit, loadAirwayLimits } from "@/lib/airways";
 
 /**
  * Altitud automática de cada tramo (se guarda en el punto donde termina el tramo, como autoAltFt):
- * - En ruta: el primer nivel de crucero de la tabla del AIP (ENR 1.7-3, según la derrota magnética,
+ * - En aerovía: entre los límites publicados del tramo (ENR 3): nunca bajo la MEA (límite inferior) ni
+ *   sobre el techo; dentro de eso, el primer nivel de la tabla según el rumbo.
+ * - Fuera de aerovía: el primer nivel de crucero de la tabla del AIP (ENR 1.7-3, según la derrota magnética,
  *   VFR o IFR) que libra el terreno con el margen del AIP, y que respeta la altitud mínima del último
  *   punto de la SID y del primero de la llegada.
  * - Dentro de SID, STAR e IAC: la del perfil armado con las restricciones de la carta.
@@ -24,6 +27,14 @@ export function LegAltAuto() {
   const geoKey = `${vfr}|${route.map((w) => `${w.lat.toFixed(4)},${w.lon.toFixed(4)}`).join(";")}`;
   const [terrain, setTerrain] = useState<{ key: string; legs: (LegTerrain | null)[] }>({ key: "", legs: [] });
   const [elev, setElev] = useState<Map<string, number> | null>(null);
+  const [awyLim, setAwyLim] = useState<Awaited<ReturnType<typeof loadAirwayLimits>> | null>(null);
+  const hasAwy = route.some((w) => w.proc === "AWY");
+  useEffect(() => {
+    if (!hasAwy || awyLim) return;
+    let alive = true;
+    loadAirwayLimits().then((m) => alive && setAwyLim(m)).catch(() => {});
+    return () => { alive = false; };
+  }, [hasAwy, awyLim]);
 
   useEffect(() => {
     if (!on || route.length < 2) return;
@@ -59,13 +70,30 @@ export function LegAltAuto() {
     // 1) Tramos en ruta: terreno + margen, mínimos de los procedimientos y nivel según el rumbo.
     const auto: (number | undefined)[] = route.map((w, i) => {
       if (i === 0 || isProcLeg(route, i)) return undefined;
+      const prev = route[i - 1];
+      const mag = toMagnetic(bearingDeg(prev, w), prev);
+      // Tramo de aerovía: mandan sus límites publicados (la MEA ya incluye el margen sobre obstáculos).
+      // La aerovía del tramo es la anotada en el punto de llegada (o en el de salida, al dejar la aerovía).
+      const awyName = w.proc === "AWY" ? w.note : prev.proc === "AWY" ? prev.note : undefined;
+      const lim = prev.ident && w.ident && awyLim ? airwayLimit(awyLim, prev.ident, w.ident, awyName) : undefined;
+      if (lim) {
+        let lo = lim.lo;
+        if (prev.proc === "SID") lo = Math.max(lo, minOf(prev.note));
+        if (w.proc === "STAR" || w.proc === "IAC") lo = Math.max(lo, minOf(w.note));
+        const up = cruiseOptions(lo, mag, vfr);
+        const level = up.ok ? lo : up.above;
+        if (level != null && level <= lim.hi) return level;
+        // Sin nivel de la tabla dentro de los límites: el más alto permitido, o la mínima publicada.
+        const dn = cruiseOptions(lim.hi, mag, vfr);
+        const below = dn.ok ? lim.hi : dn.below;
+        return below != null && below >= lo ? below : lo;
+      }
       const t = terrain.legs[i];
       if (!t) return undefined;
-      const prev = route[i - 1];
       let floor = minSafeAlt(t.maxFt, marginFt);
       if (prev.proc === "SID") floor = Math.max(floor, minOf(prev.note));
       if (w.proc === "STAR" || w.proc === "IAC") floor = Math.max(floor, minOf(w.note));
-      const o = cruiseOptions(floor, toMagnetic(bearingDeg(prev, w), prev), vfr);
+      const o = cruiseOptions(floor, mag, vfr);
       return o.ok ? floor : o.above ?? floor;
     });
     // 2) Tramos de procedimiento: promedio del perfil con las restricciones de la carta.
@@ -81,7 +109,7 @@ export function LegAltAuto() {
       route.forEach((_, i) => { if (isProcLeg(route, i)) auto[i] = Math.round((prof[i - 1] + prof[i]) / 200) * 100; });
     }
     route.forEach((w, i) => { if (w.autoAltFt !== auto[i]) updateWaypoint(w.id, { autoAltFt: auto[i] }); });
-  }, [hydrated, on, route, terrain, geoKey, vfr, elev, settings.plannedAltFt, updateWaypoint]);
+  }, [hydrated, on, route, terrain, geoKey, vfr, elev, awyLim, settings.plannedAltFt, updateWaypoint]);
 
   return null;
 }

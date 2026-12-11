@@ -2,7 +2,8 @@
 // y el inicio de la STAR/aproximación (o los aeródromos, si no hay procedimiento).
 import { distanceNm, type LatLon } from "./geo";
 
-export type AwyPoint = LatLon & { id: string; kind?: string };
+/** lim: límites verticales [inferior, superior] en ft del tramo de la aerovía que llega a este punto. */
+export type AwyPoint = LatLon & { id: string; kind?: string; lim?: [number, number] };
 export type Airway = { name: string; nav: string | null; segs: AwyPoint[][] };
 type AirwaysFile = { source: string; routes: Record<string, Airway> };
 
@@ -10,6 +11,33 @@ let cache: Promise<AirwaysFile> | null = null;
 export function loadAirways(): Promise<AirwaysFile> {
   cache ??= fetch("/data/aip-airways.json").then((r) => r.json() as Promise<AirwaysFile>).catch((e) => { cache = null; throw e; });
   return cache;
+}
+
+/**
+ * Límites verticales publicados (ENR 3) de cada tramo de aerovía, por par de puntos en cualquier sentido:
+ * el inferior es la altitud mínima en ruta (MEA) y el superior el techo de la aerovía.
+ */
+/** Límites de un tramo: por su aerovía si se conoce, o el de cualquier aerovía que lo una. */
+export const airwayLimit = (m: Map<string, { awy: string; lo: number; hi: number }>, a: string, b: string, awy?: string) =>
+  (awy ? m.get(`${awy.replace(/\s+/g, "")}|${a}>${b}`) : undefined) ?? m.get(`${a}>${b}`);
+
+export async function loadAirwayLimits(): Promise<Map<string, { awy: string; lo: number; hi: number }>> {
+  const file = await loadAirways();
+  const m = new Map<string, { awy: string; lo: number; hi: number }>();
+  for (const r of Object.values(file.routes)) for (const seg of r.segs) for (let i = 1; i < seg.length; i++) {
+    const l = seg[i].lim;
+    if (!l) continue;
+    const awy = r.name.replace(/\s+/g, "");
+    const v = { awy, lo: l[0], hi: l[1] };
+    // Por aerovía («A307|AMB>VISEK») y, sin aerovía, la de límite inferior más bajo (una baja y una alta
+    // pueden compartir el tramo con límites distintos).
+    for (const [a, b] of [[seg[i - 1].id, seg[i].id], [seg[i].id, seg[i - 1].id]]) {
+      m.set(`${awy}|${a}>${b}`, v);
+      const o = m.get(`${a}>${b}`);
+      if (!o || v.lo < o.lo) m.set(`${a}>${b}`, v);
+    }
+  }
+  return m;
 }
 
 /** Bajas (V, W, A, B, G, L, M, N, Q, R, T: hasta FL245) o altas (las que empiezan con U). */

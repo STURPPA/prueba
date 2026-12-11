@@ -82,6 +82,8 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
     const t = terrain[i];
     if (!l || !t || (isProc(route[i - 1]) && isProc(route[i]))) return null;
     const min = minSafeAlt(t.maxFt, rule.marginFt);
+    // En aerovía, la altitud automática ya sale de su MEA publicada: el modelo de terreno no la corrige.
+    if (!route[i].legAltFt && route[i].autoAltFt && (route[i].proc === "AWY" || route[i - 1].proc === "AWY")) return null;
     return legAlt[i] < min ? min : null;
   });
   const terrainMax = terrain.reduce<{ t: LegTerrain; i: number } | null>((m, t, i) => (t && (!m || t.maxFt > m.t.maxFt) ? { t, i } : m), null);
@@ -508,7 +510,7 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
           <span className="font-semibold">Altitud automática por tramo</span>
           <span className="block text-[11px] text-muted">
             Cada tramo va al primer nivel de la tabla (ENR 1.7-3, según su rumbo, {cruise?.vfr === false ? "IFR" : "VFR"}) que libra el terreno con margen
-            ({cruise?.vfr === false ? "2000 ft a ±5 NM" : "1000 ft a ±2 NM"}) y respeta las altitudes mínimas de la SID y la llegada. Dentro de SID, STAR e IAC usa las altitudes de la carta.
+            ({cruise?.vfr === false ? "2000 ft a ±5 NM" : "1000 ft a ±2 NM"}) y respeta las altitudes mínimas de la SID y la llegada. En aerovía, entre la MEA y el techo publicados (ENR 3). Dentro de SID, STAR e IAC usa las altitudes de la carta.
             La altitud de crucero solo se usa si falta el relieve{settings.autoAlt === false ? " (apagada: todos los tramos van a la de crucero)" : ""}.
           </span>
         </span>
