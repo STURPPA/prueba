@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
+import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait";
 
@@ -78,6 +79,8 @@ export type Settings = {
   magnetic: boolean;
   /** Viento cruzado máximo de tu avión (kt), para avisar en «Viento en pista». */
   xwindMaxKt: number;
+  /** Datos de la aeronave para el plan de vuelo (FPL). */
+  fpl: FplAircraft;
 };
 
 export type AppMode = "nav" | "sim";
@@ -119,7 +122,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15 };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

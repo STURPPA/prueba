@@ -18,6 +18,7 @@ import { IconChart, IconClose, IconCloud, IconDown, IconSearch, IconTrash, IconU
 import { CatBadge, flightCatOf, useAero } from "./aero-info";
 import { BestRunwayLine } from "./runway-wind";
 import { DaylightCheck } from "./sun-info";
+import { FlightPlanPanel } from "./flight-plan";
 import type { Waypoint } from "./nav-provider";
 
 const fmtTime = (hours: number) => {
@@ -186,6 +187,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           <ProcButtons />
           <AirwayPicker />
           <WindPanel wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null} />
+          {route.length > 1 && <FlightPlanPanel route={route} vfr={vfr} eetHours={windTime ?? total / tas} departInH={wind.hour} />}
           <RouteZonesList />
           <div className="grid grid-cols-2 gap-2">
             {route.length > 1 && settings.mode === "sim" && (
