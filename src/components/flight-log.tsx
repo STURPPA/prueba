@@ -1,7 +1,8 @@
 "use client";
 
 import { useNav, type Flight } from "./nav-provider";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { nativeTrack } from "@/lib/native-track";
 import { Button } from "./sheet";
 import { cleanTrack, flightStats, phaseLabel, TAXI_MAX_KT } from "@/lib/flight-stats";
 
@@ -96,6 +97,8 @@ function FlightCard({ f, onDelete }: { f: Flight; onDelete: () => void }) {
 
 export function FlightLog() {
   const { fix, flights, recording, recordingStart, startRecording, stopRecording, deleteFlight } = useNav();
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(nativeTrack.available()), []); // eslint-disable-line react-hooks/set-state-in-effect
   const totalMs = flights.reduce((s, f) => s + (f.end - f.start), 0);
 
   return (
@@ -105,7 +108,11 @@ export function FlightLog() {
           <>
             <p className="font-semibold text-bad">● Grabando desde las {new Date(recordingStart).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</p>
             <p className="text-sm text-muted">{recording.length} puntos registrados{fix?.gsKt != null && <> · <span className="font-semibold">{phaseLabel(fix.gsKt)}</span></>}</p>
-            <p className="mb-3 text-sm text-muted">Deja Rumbo abierta y la pantalla encendida: si la bloqueas o cambias de app, la grabación se pausa.</p>
+            <p className="mb-3 text-sm text-muted">
+              {native
+                ? "Puedes bloquear la pantalla o cambiar de app: sigue grabando (verás el indicador azul de ubicación)."
+                : "Deja Rumbo abierta y la pantalla encendida: si la bloqueas o cambias de app, la grabación se pausa."}
+            </p>
             <Button variant="danger" className="w-full" onClick={stopRecording}>Detener y guardar</Button>
           </>
         ) : (

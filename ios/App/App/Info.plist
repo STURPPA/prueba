@@ -34,7 +34,11 @@
 		<string>arm64</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rumbo usa el GPS para mostrar tu posición, velocidad y rumbo en el mapa.</string>
+	<string>Rumbo usa el GPS para mostrar tu posición, velocidad y rumbo en el mapa, y para grabar tu vuelo aunque bloquees la pantalla.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>WKAppBoundDomains</key>
 	<array>
 		<string>prueba-psi-nine.vercel.app</string>
