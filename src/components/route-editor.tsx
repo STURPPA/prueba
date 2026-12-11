@@ -23,6 +23,7 @@ import { CatBadge, flightCatOf, useAero } from "./aero-info";
 import { BestRunwayLine } from "./runway-wind";
 import { DaylightCheck } from "./sun-info";
 import { FlightPlanPanel } from "./flight-plan";
+import { RouteFuelList } from "./route-fuel";
 import type { Waypoint } from "./nav-provider";
 
 const fmtTime = (hours: number) => {
@@ -214,6 +215,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
             terrain={terrainMax ? { maxFt: terrainMax.t.maxFt, leg: `${route[terrainMax.i - 1].ident ?? route[terrainMax.i - 1].name}–${route[terrainMax.i].ident ?? route[terrainMax.i].name}`, complete: terrain.every((t, i) => i === 0 || t?.complete), vfr } : null} />
           {route.length > 1 && <FlightPlanPanel route={route} vfr={vfr} eetHours={windTime ?? total / tas} departInH={wind.hour} />}
           <RouteZonesList vfr={vfr} />
+          <RouteFuelList route={route} />
           <div className="grid grid-cols-2 gap-2">
             {route.length > 1 && settings.mode === "sim" && (
               <Button className="col-span-2" onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
