@@ -1,7 +1,9 @@
 "use client";
 
 import { useNav, type Flight } from "./nav-provider";
+import { useState } from "react";
 import { Button } from "./sheet";
+import { cleanTrack, flightStats } from "@/lib/flight-stats";
 
 const fmtDur = (ms: number) => {
   const m = Math.round(ms / 60000);
@@ -9,20 +11,79 @@ const fmtDur = (ms: number) => {
 };
 
 function toGpx(f: Flight) {
-  const pts = f.points
+  const pts = cleanTrack(f.points)
     .map(([lon, lat, alt, t]) =>
       `<trkpt lat="${lat}" lon="${lon}">${alt != null ? `<ele>${(alt / 3.28084).toFixed(1)}</ele>` : ""}<time>${new Date(t).toISOString()}</time></trkpt>`)
     .join("");
   return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rumbo" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Vuelo ${new Date(f.start).toLocaleString("es")}</name><trkseg>${pts}</trkseg></trk></gpx>`;
 }
 
-function download(f: Flight) {
-  const blob = new Blob([toGpx(f)], { type: "application/gpx+xml" });
+const fileName = (f: Flight) => `vuelo-${new Date(f.start).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.gpx`;
+
+/**
+ * Comparte el vuelo con el menú del sistema (AirDrop, Archivos, Mail, WhatsApp…).
+ * En la app del iPad las descargas no funcionan, así que se prueba en orden:
+ * compartir archivo → compartir texto → copiar al portapapeles → descarga clásica (computador).
+ */
+async function shareFlight(f: Flight): Promise<string | null> {
+  const gpx = toGpx(f);
+  const name = fileName(f);
+  const title = `Vuelo Rumbo ${new Date(f.start).toLocaleString("es")}`;
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.share) {
+    try {
+      const file = new File([gpx], name, { type: "application/gpx+xml" });
+      if (nav.canShare?.({ files: [file] })) {
+        await nav.share({ files: [file], title });
+        return null;
+      }
+      await nav.share({ title, text: gpx });
+      return null;
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return null; // el usuario cerró el menú
+    }
+  }
+  const touch = window.matchMedia("(pointer: coarse)").matches;
+  if (touch && navigator.clipboard) {
+    try {
+      await navigator.clipboard.writeText(gpx);
+      return "Vuelo copiado. Pégalo en un mensaje o en una nota para enviarlo.";
+    } catch { /* sigue con la descarga */ }
+  }
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `vuelo-${new Date(f.start).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.gpx`;
+  a.href = URL.createObjectURL(new Blob([gpx], { type: "application/gpx+xml" }));
+  a.download = name;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  return null;
+}
+
+function FlightCard({ f, onDelete }: { f: Flight; onDelete: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  // Se recalcula desde la traza, sin los saltos del GPS (arregla también vuelos ya guardados).
+  const s = flightStats(f.points);
+  return (
+    <li className="rounded-xl bg-surface-2 p-3">
+      <div className="flex items-baseline justify-between">
+        <span className="font-semibold">{new Date(f.start).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" })}</span>
+        <span className="text-sm text-muted">
+          {new Date(f.start).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}–
+          {new Date(f.end).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}
+        </span>
+      </div>
+      <div className="mt-2 grid grid-cols-4 gap-2 font-mono text-sm">
+        <span><span className="block text-[10px] text-muted">TIEMPO</span>{fmtDur(f.end - f.start)}</span>
+        <span><span className="block text-[10px] text-muted">DIST</span>{s.distNm.toFixed(1)} nm</span>
+        <span><span className="block text-[10px] text-muted">ALT MÁX</span>{s.maxAltFt != null ? `${Math.round(s.maxAltFt)} ft` : "—"}</span>
+        <span><span className="block text-[10px] text-muted">GS MÁX</span>{s.maxGsKt != null ? `${Math.round(s.maxGsKt)} kt` : "—"}</span>
+      </div>
+      <div className="mt-3 flex gap-2">
+        <Button variant="route" className="flex-1 py-2" onClick={async () => setMsg(await shareFlight(f))}>Compartir vuelo</Button>
+        <Button variant="danger" className="py-2" onClick={onDelete}>Borrar</Button>
+      </div>
+      {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
+    </li>
+  );
 }
 
 export function FlightLog() {
@@ -40,7 +101,7 @@ export function FlightLog() {
           </>
         ) : (
           <>
-            <p className="mb-3 text-sm text-muted">Graba tu traza GPS durante el vuelo. Se guarda solo en este dispositivo y puedes exportarla en GPX.</p>
+            <p className="mb-3 text-sm text-muted">Graba tu traza GPS durante el vuelo. Se guarda solo en este dispositivo y puedes compartirla en GPX.</p>
             <Button variant="route" className="w-full" onClick={startRecording}>Empezar a grabar</Button>
           </>
         )}
@@ -51,27 +112,7 @@ export function FlightLog() {
       )}
 
       <ul className="space-y-2">
-        {flights.map((f) => (
-          <li key={f.id} className="rounded-xl bg-surface-2 p-3">
-            <div className="flex items-baseline justify-between">
-              <span className="font-semibold">{new Date(f.start).toLocaleDateString("es", { day: "numeric", month: "short", year: "numeric" })}</span>
-              <span className="text-sm text-muted">
-                {new Date(f.start).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}–
-                {new Date(f.end).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}
-              </span>
-            </div>
-            <div className="mt-2 grid grid-cols-4 gap-2 font-mono text-sm">
-              <span><span className="block text-[10px] text-muted">TIEMPO</span>{fmtDur(f.end - f.start)}</span>
-              <span><span className="block text-[10px] text-muted">DIST</span>{f.distNm.toFixed(1)} nm</span>
-              <span><span className="block text-[10px] text-muted">ALT MÁX</span>{f.maxAltFt != null ? `${Math.round(f.maxAltFt)} ft` : "—"}</span>
-              <span><span className="block text-[10px] text-muted">GS MÁX</span>{f.maxGsKt != null ? `${Math.round(f.maxGsKt)} kt` : "—"}</span>
-            </div>
-            <div className="mt-3 flex gap-2">
-              <Button className="flex-1 py-2" onClick={() => download(f)}>Exportar GPX</Button>
-              <Button variant="danger" className="py-2" onClick={() => deleteFlight(f.id)}>Borrar</Button>
-            </div>
-          </li>
-        ))}
+        {flights.map((f) => <FlightCard key={f.id} f={f} onDelete={() => deleteFlight(f.id)} />)}
       </ul>
       {flights.length === 0 && !recording && <p className="text-center text-sm text-muted">Aún no hay vuelos grabados.</p>}
     </div>

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
+import { flightStats } from "@/lib/flight-stats";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait";
@@ -330,18 +331,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   const stopRecording = useCallback(() => {
     if (recording && recordingStart && recording.length > 1) {
-      let dist = 0, maxAlt: number | null = null;
-      for (let i = 1; i < recording.length; i++) {
-        const a = recording[i - 1], b = recording[i];
-        dist += distanceNm({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] });
-      }
-      for (const p of recording) if (p[2] != null) maxAlt = Math.max(maxAlt ?? -Infinity, p[2]);
-      let maxGs: number | null = null;
-      for (let i = 1; i < recording.length; i++) {
-        const a = recording[i - 1], b = recording[i];
-        const dt = (b[3] - a[3]) / 3600000;
-        if (dt > 0) maxGs = Math.max(maxGs ?? 0, distanceNm({ lon: a[0], lat: a[1] }, { lon: b[0], lat: b[1] }) / dt);
-      }
+      const { distNm: dist, maxAltFt: maxAlt, maxGsKt: maxGs } = flightStats(recording);
       const flight: Flight = {
         id: uid(),
         start: recordingStart,
