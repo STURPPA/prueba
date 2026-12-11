@@ -118,6 +118,33 @@ function addAipEnr55(o) {
   if (!o.folders.includes(ENR55_FOLDER)) o.folders.splice(o.folders.indexOf("Zonas Peligrosas") + 1, 0, ENR55_FOLDER);
 }
 
+/** Volcanes activos del AIP ENR 5.3.2: área de actividad volcánica de 3 NM (scripts/aip-volcanes.py). */
+const VOLC_FOLDER = "Volcanes (3 NM)";
+function addAipVolcanoes(o) {
+  const list = JSON.parse(readFileSync("public/data/aip-volcanes.json", "utf8"));
+  const style = { stroke: "#e0457b", strokeWidth: 1, fill: "#e0457b", fillOpacity: 0.15, color: "#e0457b" };
+  const R = 3440.065, rad = Math.PI / 180;
+  const ring = (lat, lon, nm) => Array.from({ length: 33 }, (_, i) => {
+    const b = (i % 32) * 360 / 32 * rad, d = nm / R, p1 = lat * rad, l1 = lon * rad;
+    const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+    const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+    return [Math.round(l2 / rad * 1e5) / 1e5, Math.round(p2 / rad * 1e5) / 1e5];
+  });
+  for (const v of list) {
+    const elev = v.elevM ? `${v.elevM} m (${Math.round(v.elevM * 3.28084)} ft)` : "sin dato";
+    o.data.features.push({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [ring(v.lat, v.lon, 3)] },
+      properties: {
+        name: `Volcán ${v.name.replace(/^Volcán\s+/, "")}`,
+        desc: `Elevación: ${elev}\nÁrea de actividad volcánica: círculo de 3 NM alrededor del volcán.\nCeniza y actividad: ${v.cmr} (FIR ${v.fir}) y NOTAM/ASHTAM.\nFuente: AIP Chile ENR 5.3.2.`,
+        folder: VOLC_FOLDER, ...style,
+      },
+    });
+  }
+  if (!o.folders.includes(VOLC_FOLDER)) o.folders.splice(o.folders.indexOf(ENR55_FOLDER) + 1, 0, VOLC_FOLDER);
+}
+
 /** CTR clase D y ATZ que faltaban, transcritas del AIP (scripts/aip-ctr.py), con la frecuencia de la torre. */
 function addAipCtr(o) {
   const { ctr, atz } = JSON.parse(readFileSync("public/data/aip-ctr.json", "utf8"));
@@ -209,6 +236,7 @@ for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
   addAipZones(o);
   addAipCtr(o);
   addAipEnr55(o);
+  addAipVolcanoes(o);
   o.data.features.forEach((f, i) => (f.properties.fid = i));
   writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
   console.log(out, o.data.features.length, "elementos", o.folders);
