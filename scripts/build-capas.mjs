@@ -98,6 +98,26 @@ function addAipZones(o) {
   if (!o.folders.includes(RPAS_FOLDER)) o.folders.splice(i + 1, 0, RPAS_FOLDER);
 }
 
+/** Parapentes, alas delta, láser y globos cautivos del AIP ENR 5.5 (scripts/aip-enr55.py). */
+const ENR55_FOLDER = "Parapentes, láser y globos";
+function addAipEnr55(o) {
+  const zones = JSON.parse(readFileSync("public/data/aip-enr55.json", "utf8"));
+  const style = { stroke: "#ff8a3d", strokeWidth: 1, fill: "#ff8a3d", fillOpacity: 0.22, color: "#ff8a3d" };
+  for (const z of zones) {
+    if (!z.ring) continue;
+    const desc = [
+      `Límite superior: ${z.upper}`, `Límite inferior: ${z.lower}`,
+      ...(z.user ? [`Explotador: ${z.user}`] : []), ...(z.remarks ? [z.remarks] : []), "Fuente: AIP Chile ENR 5.5.",
+    ].join("\n");
+    o.data.features.push({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [z.ring.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5])] },
+      properties: { name: z.name, desc, folder: ENR55_FOLDER, ...style },
+    });
+  }
+  if (!o.folders.includes(ENR55_FOLDER)) o.folders.splice(o.folders.indexOf("Zonas Peligrosas") + 1, 0, ENR55_FOLDER);
+}
+
 /** CTR clase D y ATZ que faltaban, transcritas del AIP (scripts/aip-ctr.py), con la frecuencia de la torre. */
 function addAipCtr(o) {
   const { ctr, atz } = JSON.parse(readFileSync("public/data/aip-ctr.json", "utf8"));
@@ -188,6 +208,7 @@ for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
   for (const f of o.data.features) if (f.properties.folder === "ATZ") f.properties.desc = f.properties.desc.replace("188,8 MHz", "118,8 MHz");
   addAipZones(o);
   addAipCtr(o);
+  addAipEnr55(o);
   o.data.features.forEach((f, i) => (f.properties.fid = i));
   writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
   console.log(out, o.data.features.length, "elementos", o.folders);
