@@ -68,6 +68,30 @@ for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
       ? airportDesc(p.desc)
       : p.desc.split("\n").filter((l) => !/@\w|instagram|finalcorto/i.test(l)).join("\n");
   }
+  // Limpieza: en el KML cada zona viene como 4-6 tramos de borde más dos polígonos idénticos, y
+  // algunos puntos se repiten. Se dejan los polígonos (sin repetir) y los puntos únicos.
+  const polyNames = new Set(o.data.features.filter((f) => f.geometry.type === "Polygon").map((f) => `${f.properties.folder}|${f.properties.name}`));
+  const seen = new Set();
+  o.data.features = o.data.features.filter((f) => {
+    const p = f.properties;
+    if (f.geometry.type === "LineString" && polyNames.has(`${p.folder}|${p.name}`)) return false;
+    const k = `${p.folder}|${p.name}|${JSON.stringify(f.geometry)}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  // Aeródromos cuyo punto no calza con las coordenadas escritas en su ficha (p. ej. Mataveri):
+  // manda la ficha.
+  for (const f of o.data.features) {
+    if (f.properties.folder !== "Aeródromos" || f.geometry.type !== "Point") continue;
+    const m = /Coordenadas: (\d+)º (\d+)' (\d+)'' ([NS]), (\d+)º (\d+)' (\d+)'' ([WE])/.exec(f.properties.desc);
+    if (!m) continue;
+    const lat = (+m[1] + m[2] / 60 + m[3] / 3600) * (m[4] === "S" ? -1 : 1);
+    const lon = (+m[5] + m[6] / 60 + m[7] / 3600) * (m[8] === "W" ? -1 : 1);
+    const [x, y] = f.geometry.coordinates;
+    if (Math.abs(x - lon) > 0.05 || Math.abs(y - lat) > 0.05) f.geometry.coordinates = round([lon, lat]);
+  }
+  o.data.features.forEach((f, i) => (f.properties.fid = i));
   writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
   console.log(out, o.data.features.length, "elementos", o.folders);
 }
