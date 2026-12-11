@@ -14,7 +14,7 @@ export { toWaypoint };
 function AirportRow({ a, right, onClick }: { a: Airport; right?: React.ReactNode; onClick: () => void }) {
   return (
     <li>
-      <button onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left active:bg-surface-3">
+      <button onClick={onClick} className="flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left active:bg-surface-3">
         <span className="w-[4.5rem] shrink-0 truncate font-mono text-sm font-bold whitespace-nowrap">{a.ident}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{a.name}</span>
@@ -50,12 +50,18 @@ export function DirectToPanel({ onClose, onPick }: { onClose: () => void; onPick
         </Button>
       )}
       {!airports && <p className="text-sm text-muted">Cargando aeródromos…</p>}
+      {q.trim().length < 2 && <p className="text-sm text-muted">Escribe el OACI o el nombre. Toca <b className="text-route">D→</b> para ir directo, o el nombre para ver la ficha.</p>}
       {q.length >= 2 && airports && results.length === 0 && <p className="text-sm text-muted">Sin resultados.</p>}
       {results.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
           {results.map((a) => (
             <AirportRow key={a.ident} a={a} onClick={() => onPick(a)}
-              right={fix && <span className="font-mono text-xs text-muted">{distanceNm(fix, a).toFixed(0)} nm</span>} />
+              right={
+                <span className="flex shrink-0 items-center gap-2">
+                  {fix && <span className="font-mono text-xs text-muted">{distanceNm(fix, a).toFixed(0)} nm</span>}
+                  <DirectButton onClick={() => { directTo(toWaypoint(a)); onClose(); }} />
+                </span>
+              } />
           ))}
         </ul>
       )}
@@ -69,7 +75,7 @@ export function NearestPanel({ onClose, onPick }: { onClose: () => void; onPick:
   const list = useMemo(() => (airports && fix ? nearest(fix, 20) : []), [airports, fix]);
   return (
     <Sheet title="Aeródromos cercanos" onClose={onClose} tall>
-      {!fix && <p className="text-sm text-muted">Esperando posición GPS. Activa la ubicación o usa el modo demo en Perfil.</p>}
+      {!fix && <p className="text-sm text-muted">Esperando posición GPS. Activa la ubicación o usa el modo demo en Ajustes.</p>}
       {fix && !airports && <p className="text-sm text-muted">Cargando aeródromos…</p>}
       {list.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
@@ -81,9 +87,7 @@ export function NearestPanel({ onClose, onPick }: { onClose: () => void; onPick:
                     <span className="block font-semibold">{distNm.toFixed(1)} nm</span>
                     <span className="block text-muted">{fmt3(brg)}°</span>
                   </span>
-                  <span role="button" tabIndex={0}
-                    onClick={(e) => { e.stopPropagation(); directTo(toWaypoint(a)); onClose(); }}
-                    className="rounded-lg bg-route px-2.5 py-1.5 text-xs font-bold text-white">D→</span>
+                  <DirectButton onClick={() => { directTo(toWaypoint(a)); onClose(); }} />
                 </span>
               } />
           ))}
@@ -93,10 +97,19 @@ export function NearestPanel({ onClose, onPick }: { onClose: () => void; onPick:
   );
 }
 
-export function RoutePanel({ onClose }: { onClose: () => void }) {
+/** Botón «D→» dentro de una fila: va directo sin abrir la ficha. */
+function DirectButton({ onClick }: { onClick: () => void }) {
+  return (
+    <span role="button" tabIndex={0} aria-label="Direct-To"
+      onClick={(e) => { e.stopPropagation(); onClick(); }}
+      className="flex min-h-10 items-center rounded-lg bg-route px-3.5 text-sm font-bold text-white active:opacity-80">D→</span>
+  );
+}
+
+export function RoutePanel({ onClose, onOpenAirport }: { onClose: () => void; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
   return (
     <Sheet title="Ruta" onClose={onClose} tall>
-      <RouteEditor onNavigate={onClose} />
+      <RouteEditor onNavigate={onClose} onOpenAirport={onOpenAirport} />
     </Sheet>
   );
 }

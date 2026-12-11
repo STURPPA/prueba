@@ -26,7 +26,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="es" className={`${inter.variable} ${mono.variable} h-full antialiased`}>
+    <html lang="es" className={`${inter.variable} ${mono.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        {/* Aplica el modo día/noche guardado antes de pintar, para que no parpadee al abrir. */}
+        <script dangerouslySetInnerHTML={{ __html: `try{document.documentElement.dataset.theme=JSON.parse(localStorage.getItem("rumbo.settings")||"{}").theme||"noche"}catch(e){}` }} />
+      </head>
       <body className="h-full overflow-hidden font-sans">
         <NavProvider>
           <OverlaysProvider>{children}</OverlaysProvider>

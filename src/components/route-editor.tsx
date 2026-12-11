@@ -13,7 +13,9 @@ import { useRouteZones } from "./overlays-provider";
 import { openProcPicker, useAerodromeProcs } from "./proc-picker";
 import { Button } from "./sheet";
 import { chooseAirway, setAirwayLevel, useAirwayState } from "./airway-auto";
-import { IconClose, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
+import { IconChart, IconClose, IconCloud, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
+import { CatBadge, flightCatOf, useAero } from "./aero-info";
+import type { Waypoint } from "./nav-provider";
 
 const fmtTime = (hours: number) => {
   const m = Math.round(hours * 60);
@@ -21,7 +23,7 @@ const fmtTime = (hours: number) => {
 };
 
 /** Editor de ruta: buscar y añadir puntos, tabla de tramos y compartir al celular. */
-export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
+export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => void; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
   const { route, target, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo } = useNav();
   const [q, setQ] = useState("");
   const { airports } = useAirports(q.trim().length >= 2);
@@ -92,9 +94,15 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       {route.length === 0 ? (
-        <p className="text-sm text-muted">Busca aeródromos arriba o toca el mapa y elige «Añadir a ruta».</p>
+        <div className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">
+          <p className="mb-1 font-semibold text-text">Arma tu ruta en 3 pasos</p>
+          <p>1. Escribe arriba el aeródromo de salida (por ejemplo SCTB).</p>
+          <p>2. Añade el destino. También puedes tocar el mapa y elegir «Añadir a ruta».</p>
+          <p>3. Elige SID, llegada y aerovía si quieres, y toca «Navegar ruta».</p>
+        </div>
       ) : (
         <>
+          <EndpointCards route={route} onOpenAirport={onOpenAirport} />
           <div className="grid grid-cols-3 gap-2 text-center">
             <Total label="Distancia" value={`${total.toFixed(1)} nm`} />
             <Total label={windTime != null ? "Tiempo con viento" : `Tiempo a ${tas} kt`} value={fmtTime(windTime ?? total / tas)} />
@@ -104,6 +112,13 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
                 onChange={(e) => updateSettings({ plannedTas: Math.max(1, Number(e.target.value) || 0) })}
                 className="w-full bg-transparent text-center font-mono font-semibold outline-none" />
             </label>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="route" className="min-h-12 text-base" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onNavigate?.(); }}>
+              {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
+            </Button>
+            <Button className="min-h-12" onClick={() => setSharing(true)}>Enviar al celular</Button>
           </div>
 
           <ol className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
@@ -122,16 +137,16 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
                     )}
                   </div>
                 )}
-                <div className={`flex items-center gap-2 px-3 py-2 ${i === activeIdx ? "bg-route/15" : ""}`}>
+                <div className={`flex min-h-14 items-center gap-1 px-3 py-1.5 ${i === activeIdx ? "bg-route/15" : ""}`}>
                   <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-route text-xs font-bold text-white">{i + 1}</span>
                   <button className="min-w-0 flex-1 text-left" onClick={() => { activateRoute(i); onNavigate?.(); }} title="Navegar desde aquí">
                     <span className="block truncate font-mono text-sm font-semibold">{w.ident ?? w.name}</span>
                     {w.ident && w.name !== w.ident && <span className="block truncate text-xs text-muted">{w.name}</span>}
                     {w.note && <span className="block truncate font-mono text-xs text-warn">{w.note}</span>}
                   </button>
-                  <button className="p-1.5 text-muted disabled:opacity-30" disabled={i === 0} onClick={() => moveInRoute(w.id, -1)} aria-label="Subir"><IconUp width={18} height={18} /></button>
-                  <button className="p-1.5 text-muted disabled:opacity-30" disabled={i === route.length - 1} onClick={() => moveInRoute(w.id, 1)} aria-label="Bajar"><IconDown width={18} height={18} /></button>
-                  <button className="p-1.5 text-bad" onClick={() => removeFromRoute(w.id)} aria-label="Quitar"><IconTrash width={18} height={18} /></button>
+                  <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-surface-3 disabled:opacity-30" disabled={i === 0} onClick={() => moveInRoute(w.id, -1)} aria-label="Subir"><IconUp width={20} height={20} /></button>
+                  <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-surface-3 disabled:opacity-30" disabled={i === route.length - 1} onClick={() => moveInRoute(w.id, 1)} aria-label="Bajar"><IconDown width={20} height={20} /></button>
+                  <button className="flex size-10 items-center justify-center rounded-lg text-bad active:bg-bad/15" onClick={() => removeFromRoute(w.id)} aria-label="Quitar"><IconTrash width={20} height={20} /></button>
                 </div>
               </li>
             ))}
@@ -139,23 +154,59 @@ export function RouteEditor({ onNavigate }: { onNavigate?: () => void }) {
 
           <ProcButtons />
           <AirwayPicker />
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="route" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onNavigate?.(); }}>
-              {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
-            </Button>
-            <Button onClick={() => setSharing(true)}>Enviar al celular</Button>
-            {route.length > 1 && settings.mode === "sim" && (
-              <Button onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
-            )}
-            <Button variant="ghost" onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>
-            <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
-          </div>
           <WindPanel wind={wind} />
           <RouteZonesList />
+          <div className="grid grid-cols-2 gap-2">
+            {route.length > 1 && settings.mode === "sim" && (
+              <Button className="col-span-2" onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
+            )}
+            <Button onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>
+            <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
+          </div>
           <p className="text-xs text-muted">Rumbos verdaderos (°T), sin viento. Al navegar, al llegar a 1 nm de un punto pasa al siguiente.</p>
         </>
       )}
       {sharing && <ShareRoute onClose={() => setSharing(false)} />}
+    </div>
+  );
+}
+
+/** Salida y destino con su categoría de vuelo y atajos a Clima y Cartas (un toque desde la ruta). */
+function EndpointCards({ route, onOpenAirport }: { route: Waypoint[]; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
+  const dep = route.find((w) => w.ident && !w.proc) ?? route[0];
+  const dest = route.length > 1 ? [...route].reverse().find((w) => w.ident && !w.proc) ?? route[route.length - 1] : undefined;
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      <Endpoint label="Salida" w={dep} onOpenAirport={onOpenAirport} />
+      {dest && dest !== dep ? <Endpoint label="Destino" w={dest} onOpenAirport={onOpenAirport} /> : (
+        <div className="flex items-center rounded-xl border border-dashed border-line p-3 text-xs text-muted">Añade el destino con el buscador.</div>
+      )}
+    </div>
+  );
+}
+
+function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
+  const icao = w.ident && /^[A-Z]{4}$/.test(w.ident) ? w.ident : null;
+  const aero = useAero(icao, w.lat, w.lon);
+  const chile = !!icao && /^SC[A-Z0-9]{2}$/.test(icao);
+  return (
+    <div className="rounded-xl bg-surface-2 p-2.5">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[10px] font-semibold tracking-wider text-muted uppercase">{label}</span>
+        <CatBadge cat={flightCatOf(aero.data)} className="ml-auto" />
+      </div>
+      <p className="truncate font-mono text-lg leading-tight font-bold">{w.ident ?? w.name}</p>
+      {w.ident && w.name !== w.ident && <p className="truncate text-xs text-muted">{w.name}</p>}
+      {icao && onOpenAirport && (
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button onClick={() => onOpenAirport(icao, "clima")} className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-surface text-xs font-semibold text-accent active:bg-surface-3">
+            <IconCloud width={16} height={16} /> Clima
+          </button>
+          <button onClick={() => onOpenAirport(icao, chile ? "cartas" : undefined)} className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-surface text-xs font-semibold text-accent active:bg-surface-3">
+            <IconChart width={16} height={16} /> {chile ? "Cartas" : "Ficha"}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -221,12 +272,12 @@ function ProcButtons() {
   const hasSid = route.some((w) => w.proc === "SID"), hasArr = route.some((w) => w.proc === "STAR" || w.proc === "IAC");
   return (
     <div className="grid grid-cols-2 gap-2">
-      {showDep ? (
-        <Button onClick={() => openProcPicker(first!.ident!, "dep")}>{hasSid ? "Cambiar SID" : "Elegir SID"} · {first!.ident}</Button>
-      ) : <span />}
-      {showArr ? (
-        <Button onClick={() => openProcPicker(destIcao!, "arr")}>{hasArr ? "Cambiar llegada" : "Elegir STAR/IAC"} · {destIcao}</Button>
-      ) : <span />}
+      {showDep && (
+        <Button className={showArr ? "" : "col-span-2"} onClick={() => openProcPicker(first!.ident!, "dep")}>{hasSid ? "Cambiar SID" : "Elegir SID"} · {first!.ident}</Button>
+      )}
+      {showArr && (
+        <Button className={showDep ? "" : "col-span-2"} onClick={() => openProcPicker(destIcao!, "arr")}>{hasArr ? "Cambiar llegada" : "Elegir STAR/IAC"} · {destIcao}</Button>
+      )}
     </div>
   );
 }

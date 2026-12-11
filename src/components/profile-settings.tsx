@@ -5,6 +5,7 @@ import { simBridgeUrl, useNav } from "./nav-provider";
 import { OfflinePanel, useOfflinePacks, useOnline } from "./offline-panel";
 import { formatBytes } from "@/lib/offline";
 import { ModeSwitch } from "./welcome";
+import Link from "next/link";
 
 export function ProfileSettings() {
   const { settings, updateSettings, status } = useNav();
@@ -14,8 +15,20 @@ export function ProfileSettings() {
   const total = packs.reduce((s, p) => s + p.bytes, 0);
   const simMode = settings.mode === "sim";
   return (
-    <div className="space-y-4 p-4">
+    <div className="mx-auto max-w-2xl space-y-4 p-4">
       <ModeSwitch />
+      <section className="space-y-2 rounded-xl bg-surface-2 p-3">
+        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Pantalla</p>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
+          {([["noche", "Noche (oscuro)"], ["dia", "Día (claro, al sol)"]] as const).map(([t, label]) => (
+            <button key={t} onClick={() => updateSettings({ theme: t })}
+              className={`min-h-11 rounded-lg text-sm font-semibold ${settings.theme === t ? "bg-accent text-bg" : "text-muted"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">También se cambia con el botón Día/Noche del mapa.</p>
+      </section>
       {!simMode && <>
       <button onClick={() => setOffline(true)} className="flex w-full items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 text-left active:bg-surface-3">
         <span>
@@ -69,7 +82,7 @@ export function ProfileSettings() {
           <p><a href="/puente-msfs.zip" download className="font-semibold text-accent">Descargar el puente para el PC (.zip)</a></p>
           <p>1. Instala Node.js (versión LTS) desde nodejs.org. 2. Descomprime el .zip y abre <b>iniciar.bat</b>. 3. Abre el simulador y entra a un vuelo.</p>
           <p>En el mismo PC no hay que hacer nada más. En el celular, abre la dirección que muestra el puente (por ejemplo http://192.168.1.20:8765/simulador), con el celular en la misma wifi.</p>
-          <p>Para cargar tu ruta en el simulador: Ruta → «Plan para Flight Simulator (.PLN)» y ábrelo en el planificador del simulador (Cargar/Load).</p>
+          <p>Para cargar tu ruta en el simulador: Ruta → «Plan para Flight Simulator (.PLN)» (al final del panel de ruta) y ábrelo en el planificador del simulador (Cargar/Load).</p>
         </div>
       </section>
       )}
@@ -78,6 +91,14 @@ export function ProfileSettings() {
         <p className="mb-2 font-medium text-text">Instalar en el teléfono</p>
         <p>En iPhone: botón Compartir → «Añadir a pantalla de inicio». En Android: menú ⋮ → «Instalar app». Para volar sin señal, descarga antes lo que necesites en «Usar sin conexión».</p>
       </section>}
+
+      <Link href="/comunidad" className="flex w-full items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 text-left active:bg-surface-3">
+        <span>
+          <span className="block font-medium">Comunidad</span>
+          <span className="block text-xs text-muted">Próximamente: compartir vuelos y reportes de otros pilotos.</span>
+        </span>
+        <span className="text-muted">›</span>
+      </Link>
 
       <section className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
         <p className="font-semibold text-warn">Aviso importante</p>

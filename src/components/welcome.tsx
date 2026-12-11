@@ -56,7 +56,7 @@ export function Welcome() {
           <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={ask} onChange={(e) => setAsk(e.target.checked)} />
           Preguntar cada vez que abra la app
         </label>
-        <p className="text-center text-xs text-muted">Puedes cambiar de modo cuando quieras en Perfil.</p>
+        <p className="text-center text-xs text-muted">Puedes cambiar de modo cuando quieras en Ajustes.</p>
       </div>
     </div>
   );
@@ -78,7 +78,7 @@ function ModeCard({ title, subtitle, points, accent, active, onClick }: {
   );
 }
 
-/** Selector de modo para Perfil. */
+/** Selector de modo para Ajustes. */
 export function ModeSwitch() {
   const { settings, setMode, updateSettings } = useNav();
   return (

@@ -22,15 +22,17 @@ const ago = (iso: string | null, now: number) => {
 const fmtN = (v: string | null) => (!v ? "?" : /^\d{4}-\d\d-\d\dT/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(2, 4)} ${v.slice(11, 16)}Z` : v);
 const fmtUtc = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}Z` : "");
 
-/** METAR, TAF y NOTAM en vivo del aeródromo, con la última consulta guardada para usar sin conexión. */
-export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?: number }) {
+export type AeroState = { data: AeroData | null; state: "loading" | "ok" | "offline"; now: number; load: () => void };
+
+/** METAR, TAF y NOTAM en vivo de un aeródromo, con la última consulta guardada para usar sin conexión. null = no consultar. */
+export function useAero(icao: string | null, lat?: number, lon?: number): AeroState {
   const key = `rumbo.aero.${icao}`;
   const [data, setData] = useState<AeroData | null>(null);
   const [state, setState] = useState<"loading" | "ok" | "offline">("loading");
   const [now, setNow] = useState(0);
-  const [showNotams, setShowNotams] = useState(false);
 
   const load = useCallback(async () => {
+    if (!icao) return;
     setState("loading");
     try {
       const q = lat != null && lon != null ? `?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}` : "";
@@ -47,10 +49,32 @@ export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?:
   }, [icao, key, lat, lon]);
 
   useEffect(() => {
+    if (!icao) return;
     setData(loadJSON<AeroData | null>(key, null)); // eslint-disable-line react-hooks/set-state-in-effect
     setNow(Date.now());
     load();
-  }, [key, load]);
+  }, [icao, key, load]);
+
+  return { data, state, now, load };
+}
+
+/** Categoría de vuelo (VFR, MVFR, IFR, LIFR) del último METAR, si hay. */
+export function flightCatOf(data: AeroData | null): FlightCat | null {
+  if (!data?.metar?.raw) return null;
+  return (data.metar.cat as FlightCat | null) ?? decodeMetar(data.metar.raw)?.cat ?? null;
+}
+
+export function CatBadge({ cat, className = "" }: { cat: FlightCat | null; className?: string }) {
+  if (!cat) return null;
+  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${CAT_STYLE[cat]} ${className}`}>{cat}</span>;
+}
+
+/** METAR, TAF y NOTAM del aeródromo. «part» muestra solo la meteorología o solo los NOTAM (pestañas de la ficha). */
+export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string; lat?: number; lon?: number; part?: "all" | "wx" | "notam"; aero?: AeroState }) {
+  const own = useAero(aero ? null : icao, lat, lon);
+  const { data, state, now, load } = aero ?? own;
+  const [showNotams, setShowNotams] = useState(part === "notam");
+  const showWx = part !== "notam", showNotam = part !== "wx";
 
   const metar = data?.metar?.raw ? decodeMetar(data.metar.raw) : null;
   const cat = (data?.metar?.cat as FlightCat | null) ?? metar?.cat ?? null;
@@ -59,8 +83,8 @@ export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?:
   return (
     <section>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Meteorología y NOTAM</h3>
-        <button onClick={load} disabled={state === "loading"} className="rounded-lg bg-surface-2 px-2 py-1 text-xs font-semibold text-accent disabled:opacity-60">
+        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{part === "wx" ? "Meteorología" : part === "notam" ? "NOTAM" : "Meteorología y NOTAM"}</h3>
+        <button onClick={load} disabled={state === "loading"} className="rounded-lg bg-surface-2 px-3 py-2 text-sm font-semibold text-accent disabled:opacity-60">
           {state === "loading" ? "Consultando…" : "Actualizar"}
         </button>
       </div>
@@ -72,6 +96,7 @@ export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?:
       {!data && state === "loading" && <p className="text-sm text-muted">Consultando METAR, TAF y NOTAM…</p>}
       {data && (
         <div className="space-y-2">
+          {showWx && <>
           <div className="rounded-xl bg-surface-2 p-3">
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-xs font-semibold text-muted">METAR</span>
@@ -108,6 +133,8 @@ export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?:
               <p className="text-sm text-muted">{failed("TAF") ? "No se pudo consultar el TAF." : "No hay TAF de este aeródromo ni de uno cercano (45 NM)."}</p>
             )}
           </div>
+          </>}
+          {showNotam && (
 
           <div className="rounded-xl bg-surface-2 p-3">
             <button className="flex w-full items-center gap-2 text-left" onClick={() => setShowNotams(!showNotams)} aria-expanded={showNotams}>
@@ -137,6 +164,7 @@ export function AeroInfo({ icao, lat, lon }: { icao: string; lat?: number; lon?:
               </ul>
             )}
           </div>
+          )}
           <p className="text-[11px] text-muted">
             METAR y TAF: NOAA Aviation Weather Center. NOTAM: {data.notamSource ?? "IFIS DGAC / FAA"}. Información de apoyo: confirma con la DGAC antes de volar.
             {data.fetchedAt && ` Consultado ${ago(data.fetchedAt, now)}.`}
