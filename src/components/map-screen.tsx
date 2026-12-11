@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NavMapHandle } from "./nav-map";
 import { InstrumentBar } from "./instrument-bar";
 import { ChartOverlayChip } from "./chart-overlay-controls";
@@ -20,11 +20,12 @@ import { DEFAULT_POSITION, formatCoord, type LatLon } from "@/lib/geo";
 import { loadAirports, type Airport } from "@/lib/airports";
 import {
   IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop, IconWind, IconDownload,
-  IconSun, IconMoon, IconPanelLeft,
+  IconSun, IconMoon, IconPanelLeft, IconGlide,
 } from "./icons";
 
 import { OfflinePanel, useOnline } from "./offline-panel";
 import { EmergencyPanel } from "./emergency-panel";
+import { GlideChip, GlidePanel, glideGeo, useGlide } from "./glide";
 const WindyPanel = dynamic(() => import("./windy-panel").then((m) => m.WindyPanel), { ssr: false });
 const NavMap = dynamic(() => import("./nav-map").then((m) => m.NavMap), { ssr: false });
 
@@ -33,7 +34,7 @@ type Panel =
   | { kind: "point"; point: LatLon; name?: string }
   | { kind: "import"; wps: Omit<Waypoint, "id">[] }
   | { kind: "feature"; props: OverlayProps; point: LatLon | null }
-  | { kind: "direct" | "nearest" | "route" | "layers" | "sos" }
+  | { kind: "direct" | "nearest" | "route" | "layers" | "sos" | "glide" }
   | { kind: "windy"; center: LatLon }
   | { kind: "offline" }
   | null;
@@ -47,6 +48,8 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const [trackUp, setTrackUp] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
   const [gpsHintClosed, setGpsHintClosed] = useState(false);
+  const glide = useGlide();
+  const glideMap = useMemo(() => glideGeo(glide), [glide]);
 
   // Ruta recibida por enlace o código QR (/?ruta=...).
   useEffect(() => {
@@ -121,6 +124,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         onSelectAirport={(a) => setPanel({ kind: "airport", airport: a })}
         onSelectPoint={(p, name) => setPanel({ kind: "point", point: p, name })}
         onSelectFeature={(f) => setPanel({ kind: "feature", ...f })}
+        glide={glideMap}
       />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col">
@@ -138,6 +142,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
               </button>
             )}
             <ChartOverlayChip />
+            <GlideChip g={glide} onOpen={() => setPanel({ kind: "glide" })} />
           </div>
           {/* Vista y capas arriba; zoom y centrar abajo, cerca del pulgar. */}
           <div className="pointer-events-auto ml-auto flex flex-col justify-between gap-2 overflow-y-auto">
@@ -152,6 +157,10 @@ export function MapScreen({ visible }: { visible: boolean }) {
               <MapButton label="Capas del mapa" caption="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={22} height={22} /></MapButton>
               <MapButton label="Viento (Windy)" caption="Viento" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={22} height={22} /></MapButton>
               {settings.mode !== "sim" && <MapButton label={online ? "Usar sin conexión" : "Sin señal"} caption={online ? "Offline" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={22} height={22} /></MapButton>}
+              <MapButton label={settings.glideRing ? "Ocultar el anillo de planeo" : "Mostrar el anillo de planeo (hasta dónde llegas sin motor)"} caption="Planeo" active={settings.glideRing}
+                onClick={() => updateSettings({ glideRing: !settings.glideRing })}>
+                <IconGlide width={22} height={22} />
+              </MapButton>
               <MapButton label="Emergencia: códigos, 121.5, salvamento y aeródromo más cercano" caption="Emergencia" onClick={() => setPanel({ kind: "sos" })}>
                 <span className="text-[13px] font-extrabold text-bad">SOS</span>
               </MapButton>
@@ -257,6 +266,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "route" && <RoutePanel onClose={() => setPanel(null)} onOpenAirport={openAirport} />}
       {panel?.kind === "sos" && <EmergencyPanel onClose={() => setPanel(null)} onDirect={() => { setPanel(null); setFollow(true); }} />}
+      {panel?.kind === "glide" && <GlidePanel g={glide} onClose={() => setPanel(null)} onDirect={(a) => { directTo(toWaypoint(a)); setPanel(null); setFollow(true); }} />}
       {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}
       {panel?.kind === "offline" && <OfflinePanel onClose={() => setPanel(null)} getBounds={() => mapRef.current?.getBounds() ?? null} />}
       {panel?.kind === "windy" && <WindyPanel center={panel.center} onClose={() => setPanel(null)} />}

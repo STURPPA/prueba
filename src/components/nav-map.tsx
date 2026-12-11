@@ -33,6 +33,8 @@ type Props = {
   onSelectAirport: (a: Airport) => void;
   onSelectPoint: (p: LatLon, name?: string) => void;
   onSelectFeature: (f: { props: OverlayProps; point: LatLon | null }) => void;
+  /** Anillo de planeo y campos al alcance (vacíos si está apagado). */
+  glide: { ring: GeoJSON.FeatureCollection; fields: GeoJSON.FeatureCollection };
 };
 
 /** [tipo, zoom mínimo del punto, zoom mínimo de la etiqueta] */
@@ -43,7 +45,7 @@ setWorkerUrl(new URL("/maplibre/maplibre-gl-worker.mjs", window.location.origin)
 const empty: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
-  { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint, onSelectFeature },
+  { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint, onSelectFeature, glide },
   ref,
 ) {
   const { fix, target, route, recording, settings } = useNav();
@@ -66,6 +68,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const chartState = useRef({ charts: chartOv.active, opacity: chartOv.opacity });
   const styleId = useRef(settings.mapStyle);
   const terrain3d = useRef(settings.terrain3d);
+  const glideRef = useRef(glide);
 
   useEffect(() => { handlers.current = { onUserPan, onSelectAirport, onSelectPoint, onSelectFeature }; });
 
@@ -149,6 +152,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       syncChartLayers(map, chartState.current.charts, chartState.current.opacity);
       const o = overlayState.current;
       syncKmlLayers(map, o.overlays, o.hidden, o.zones, o.merged);
+      setGlide(map, glideRef.current);
       resetNotamLayers(map);
       syncNotamLayers(map, "aw", notamSites.current);
     });
@@ -290,6 +294,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     if (map?.getSource("route")) refreshOverlays(map, data.current, null);
   }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
 
+  // Anillo de planeo.
+  useEffect(() => {
+    glideRef.current = glide;
+    const map = mapRef.current;
+    if (map?.getSource("glide")) setGlide(map, glide);
+  }, [glide]);
+
   // Carta del AIP superpuesta (desvanecida) del aeródromo de salida.
   useEffect(() => {
     chartState.current = { charts: chartOv.active, opacity: chartOv.opacity };
@@ -419,6 +430,15 @@ function addOverlays(map: MLMap, satellite: boolean) {
   map.addSource("track", { type: "geojson", data: empty });
   map.addSource("aip-pts", { type: "geojson", data: empty });
 
+  map.addSource("glide", { type: "geojson", data: empty });
+  map.addSource("glide-fields", { type: "geojson", data: empty });
+  map.addLayer({ id: "glide-fill", type: "fill", source: "glide", paint: { "fill-color": "#2dd4bf", "fill-opacity": 0.1 } });
+  map.addLayer({
+    id: "glide-line", type: "line", source: "glide",
+    paint: { "line-color": "#2dd4bf", "line-width": 2.5, "line-opacity": 0.95, "line-dasharray": [3, 1.5] },
+    layout: { "line-join": "round" },
+  });
+
   map.addLayer({
     id: "track-line", type: "line", source: "track",
     paint: { "line-color": "#3ddc84", "line-width": 3, "line-opacity": 0.8 },
@@ -465,6 +485,17 @@ function addOverlays(map: MLMap, satellite: boolean) {
     });
   }
 
+  // Campos al alcance planeando: aro turquesa alrededor del aeródromo y la altura que sobra.
+  map.addLayer({
+    id: "glide-field", type: "circle", source: "glide-fields",
+    paint: { "circle-radius": 13, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#2dd4bf", "circle-stroke-width": 3 },
+  });
+  map.addLayer({
+    id: "glide-field-label", type: "symbol", source: "glide-fields",
+    layout: { "text-field": ["get", "label"], "text-font": LABEL_FONT_BOLD, "text-size": 11, "text-anchor": "bottom", "text-offset": [0, -1.4], "text-optional": true },
+    paint: { "text-color": "#5eead4", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
+  });
+
   map.addLayer({
     id: "aip-pt", type: "circle", source: "aip-pts", minzoom: 6,
     layout: { visibility: "none" },
@@ -492,6 +523,11 @@ function addOverlays(map: MLMap, satellite: boolean) {
     },
     paint: { "text-color": "#f6c8ff", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
   });
+}
+
+function setGlide(map: MLMap, g: Props["glide"]) {
+  (map.getSource("glide") as GeoJSONSource | undefined)?.setData(g.ring);
+  (map.getSource("glide-fields") as GeoJSONSource | undefined)?.setData(g.fields);
 }
 
 /** Cartas georreferenciadas como imágenes bajo las zonas, la ruta y los aeródromos. */

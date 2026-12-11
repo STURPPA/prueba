@@ -101,3 +101,27 @@ export const terrainRule = (vfr: boolean) => (vfr ? { halfWidthNm: 2, marginFt: 
 
 /** Altitud mínima sugerida: terreno + margen, redondeada a los 100 ft superiores. */
 export const minSafeAlt = (maxFt: number, marginFt: number) => Math.ceil((maxFt + marginFt) / 100) * 100;
+
+/** Elevación del terreno (ft) en un punto, o null si esa zona no tiene relieve cargado. */
+export type TerrainSampler = (p: LatLon) => number | null;
+
+/**
+ * Carga el relieve de un rectángulo (sin red sale de lo descargado en «Usar sin conexión») y
+ * devuelve una función que lee la elevación al instante. null si el área es demasiado grande.
+ */
+export async function terrainArea(b: { west: number; south: number; east: number; north: number }): Promise<{ sample: TerrainSampler; complete: boolean } | null> {
+  const [x0, y0] = pixel({ lat: b.north, lon: b.west }).map((v) => v >> 8);
+  const [x1, y1] = pixel({ lat: b.south, lon: b.east }).map((v) => v >> 8);
+  if ((x1 - x0 + 1) * (y1 - y0 + 1) > 120) return null;
+  const loaded = new Map<string, Tile>();
+  const jobs: Promise<void>[] = [];
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) jobs.push(tileOf(x, y).then((t) => { loaded.set(`${x}/${y}`, t); }));
+  await Promise.all(jobs);
+  const complete = [...loaded.values()].every(Boolean);
+  const sample: TerrainSampler = (p) => {
+    const [px, py] = pixel(p);
+    const t = loaded.get(`${px >> 8}/${py >> 8}`);
+    return t ? Math.max(0, t[(py & 255) * SIZE + (px & 255)] * M_TO_FT) : null;
+  };
+  return { sample, complete };
+}

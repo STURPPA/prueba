@@ -85,6 +85,16 @@ export type Settings = {
   xwindMaxKt: number;
   /** Datos de la aeronave para el plan de vuelo (FPL). */
   fpl: FplAircraft;
+  /** Mostrar en el mapa el anillo de planeo (hasta dónde se llega sin motor). */
+  glideRing: boolean;
+  /** Relación de planeo del avión (9 = 9:1). */
+  glideRatio: number;
+  /** Velocidad indicada de mejor planeo (kt). */
+  glideKias: number;
+  /** Altura sobre el terreno con la que hay que llegar (circuito/aproximación), en ft. */
+  glideReserveFt: number;
+  /** Considerar el viento pronosticado en el anillo. */
+  glideWind: boolean;
 };
 
 export type AppMode = "nav" | "sim";
@@ -126,7 +136,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
