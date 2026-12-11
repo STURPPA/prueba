@@ -17,7 +17,7 @@ import { useAipAd3, useAipFreqs, useAipRunways } from "./use-aip-runways";
 import { AipAd3Info } from "./aip-ad3-info";
 import { ServiceHours } from "./service-hours";
 import { AIP_SUP } from "@/lib/aip-sup";
-import { declaredFor } from "@/lib/aip";
+import { declaredFor, fuelsOf } from "@/lib/aip";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -105,6 +105,7 @@ function InfoTab({ a }: { a: Airport }) {
   const rwyMatched = a.runways.length > 0 && a.runways.every((r) => dgacDim.has(normRwy(r.name)));
   const hidden = new Set(["Coordenadas", "Elevación (ft)", ...(rwyMatched ? ["Orientación", "Dimensión (m)"] : [])]);
   if (dgacVal("Ciudad")?.toLowerCase() === a.city.toLowerCase()) hidden.add("Ciudad");
+  if (ad3 && fuelsOf(ad3.ser).length) hidden.add("Combustible"); // ya está, del AIP, más arriba
   return (
     <div className="space-y-4">
       {/CLSD/.test(dgacVal("Uso") ?? "") && (

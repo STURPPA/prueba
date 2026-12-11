@@ -200,7 +200,9 @@ export function mainFreq(d: AipFreqs[string] | undefined): AipFreqService | unde
 /** Aeródromo terrestre del AIP Vol. I, AD 3.1 (columnas 9 a 17 y observaciones). */
 export type AipAd3 = {
   name: string; sfc: string | null; rstg: string | null; lgt: string | null; ser: string | null;
-  hours: string | null; adm: string | null; remarks: string | null; page: number;
+  hours: string | null; adm: string | null; remarks: string | null; page: number | null;
+  /** Solo combustible, de AD 2.4, para aeropuertos con capítulo AD 2. */
+  src?: "AD 2.4";
 };
 
 let ad3Cache: Promise<Record<string, AipAd3>> | null = null;

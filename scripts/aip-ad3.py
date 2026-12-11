@@ -47,6 +47,20 @@ with pdfplumber.open(PDF) as pdf:
                     text = " ".join(c for c in cells[1:] if c)
                     if text and last and first and (first == "" or out[last]["name"].split("/")[0] in first or text.startswith("-")):
                         out[last]["remarks"].append(text)
+# Aeropuertos con capítulo AD 2 (no están en AD 3.1): combustible de AD 2.4, fila 2.
+AD2_FUEL = {
+    "SCEL": "JET A-1 (ENEX) y AVGAS 100LL por camión reabastecedor, coordinar a CEL +56 921160138",
+    "SCFA": "Jet A1, AVGAS 100LL por camión reabastecedor",
+    "SCAR": "Jet A1, AVGAS 100 LL, lubricante 100 EE, AVOIL Turbo",
+    "SCIE": "Jet A1, AVGAS 100-LL Copec Aviation H24 TEL/FAX +56 572415585 CEL +56950217699",
+    "SCDA": "JET A-1, AVGAS 100/130 O/R",
+    "SCIP": "Jet A1, AVGAS 100/130 *",
+    "SCTE": "Enex Jet A-1, AVGAS 100LL camión reabastecedor, coordinar TEL +56944219527",
+    "SCCI": "Jet A1",
+}
+for icao, ser in AD2_FUEL.items():
+    out.setdefault(icao, {"name": "", "sfc": None, "rstg": None, "lgt": None, "ser": ser, "hours": None,
+                          "adm": None, "remarks": [], "page": None, "src": "AD 2.4"})
 for v in out.values():
     v["remarks"] = re.sub(r"\s+", " ", " ".join(v["remarks"])).strip() or None
 json.dump(out, open(OUT, "w"), ensure_ascii=False, separators=(",", ":"))

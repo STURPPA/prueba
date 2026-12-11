@@ -37,16 +37,17 @@ export function AipAd3Info({ d, at }: { d: AipAd3; at: LatLon }) {
   ];
   return (
     <section>
-      <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Datos del AIP <span className="normal-case tracking-normal">· AD 3.1, pág. {d.page}</span></h3>
+      <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Datos del AIP <span className="normal-case tracking-normal">· {d.src ?? "AD 3.1"}{d.page ? `, pág. ${d.page}` : ""}</span></h3>
       {status && (
         <p className={`mb-1.5 text-sm font-semibold ${st?.kind === "open" || st?.kind === "h24" ? "text-good" : "text-warn"}`}>
           {status}{/HJ/.test(d.hours ?? "") ? " (HJ: de salida a puesta del sol)" : ""}
         </p>
       )}
-      <p className={`mb-1.5 rounded-xl px-3 py-2 text-sm ${fuels.length ? "bg-good/10 text-good" : "bg-surface-2 text-muted"}`}>
-        {fuels.length ? <><span className="font-semibold">Combustible:</span> {fuels.join(" · ")}{/\*|COOR|previa|TEL|Celular/i.test(d.ser ?? "") ? " (coordinar antes, ver servicios)" : ""}</> : "Sin combustible publicado en el AIP."}
+      <p className={`${d.src ? "" : "mb-1.5 "}rounded-xl px-3 py-2 text-sm ${fuels.length ? "bg-good/10 text-good" : "bg-surface-2 text-muted"}`}>
+        {fuels.length ? <><span className="font-semibold">Combustible:</span> {fuels.join(" · ")}{/\*|COOR|previa|TEL|Celular/i.test(d.ser ?? "") ? (d.src ? " (coordinar antes)" : " (coordinar antes, ver servicios)") : ""}</> : "Sin combustible publicado en el AIP."}
       </p>
-      <dl className="divide-y divide-line rounded-xl bg-surface-2">
+      {d.src && d.ser && <p className="mt-1 text-xs text-muted"><Linkified text={d.ser} /></p>}
+      {!d.src && <dl className="divide-y divide-line rounded-xl bg-surface-2">
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <div key={k} className="flex justify-between gap-3 px-3 py-2">
             <dt className="shrink-0 text-muted">{k}</dt>
@@ -59,7 +60,7 @@ export function AipAd3Info({ d, at }: { d: AipAd3; at: LatLon }) {
             <dd className="mt-0.5 text-sm"><Linkified text={d.adm} /></dd>
           </div>
         )}
-      </dl>
+      </dl>}
       {d.remarks && (
         <details className="mt-1.5 rounded-xl bg-surface-2 px-3 py-2 text-sm">
           <summary className="cursor-pointer font-medium">Observaciones del AIP (obstáculos, horarios de servicios)</summary>

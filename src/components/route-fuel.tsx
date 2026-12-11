@@ -90,7 +90,7 @@ export function RouteFuelList({ route }: { route: Waypoint[] }) {
           })}
         </ul>
       )}
-      <p className="mt-2 text-[11px] text-muted">Según AD 3.1 del AIP (aeródromos sin capítulo AD 2). Confirma disponibilidad y horario por teléfono en la ficha.</p>
+      <p className="mt-2 text-[11px] text-muted">Según el AIP (AD 3.1 y AD 2.4). Confirma disponibilidad y horario por teléfono en la ficha.</p>
     </section>
   );
 }
