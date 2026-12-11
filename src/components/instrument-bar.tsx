@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useNav, type GpsStatus } from "./nav-provider";
 import { fmt3, formatEte } from "@/lib/geo";
+import { showCourse } from "@/lib/magnetic";
 
 const STATUS: Record<GpsStatus, { label: string; color: string }> = {
   off: { label: "GPS", color: "bg-muted" },
@@ -28,7 +29,9 @@ function Cell({ label, value, unit, accent }: { label: string; value: string; un
 }
 
 export function InstrumentBar() {
-  const { fix, status, toTarget, target } = useNav();
+  const { fix, status, toTarget, target, settings } = useNav();
+  const magnetic = settings.magnetic !== false;
+  const course = (d: number | null | undefined) => (d == null || !fix ? d : showCourse(d, fix, magnetic));
   const s = STATUS[status];
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -41,8 +44,8 @@ export function InstrumentBar() {
       <div className="flex items-stretch divide-x divide-line">
         <Cell label="GS" value={fix?.gsKt != null ? String(Math.round(fix.gsKt)) : "--"} unit="kt" />
         <Cell label="ALT" value={fix?.altFt != null ? String(Math.round(fix.altFt / 10) * 10) : "----"} unit="ft" />
-        <Cell label="TRK" value={fmt3(fix?.trk)} unit="°" />
-        <Cell label="BRG" value={fmt3(toTarget?.brg)} unit="°" accent={!!target} />
+        <Cell label="TRK" value={fmt3(course(fix?.trk))} unit={magnetic ? "°M" : "°T"} />
+        <Cell label="BRG" value={fmt3(course(toTarget?.brg))} unit={magnetic ? "°M" : "°T"} accent={!!target} />
         <Cell label="DIST" value={toTarget ? toTarget.distNm.toFixed(toTarget.distNm < 10 ? 1 : 0) : "--"} unit="nm" accent={!!target} />
         <Cell label="ETE" value={toTarget ? formatEte(toTarget.distNm, fix?.gsKt ?? null) : "--:--"} accent={!!target} />
       </div>

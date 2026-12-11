@@ -29,6 +29,18 @@ export function ProfileSettings() {
         </div>
         <p className="text-xs text-muted">También se cambia con el botón Día/Noche del mapa.</p>
       </section>
+      <section className="space-y-2 rounded-xl bg-surface-2 p-3">
+        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Rumbos</p>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
+          {([[true, "Magnéticos (°M)"], [false, "Verdaderos (°T)"]] as const).map(([m, label]) => (
+            <button key={label} onClick={() => updateSettings({ magnetic: m })}
+              className={`min-h-11 rounded-lg text-sm font-semibold ${(settings.magnetic !== false) === m ? "bg-accent text-bg" : "text-muted"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted">Magnéticos como en las cartas y la brújula: la declinación se calcula en el teléfono con el modelo WMM2025 (por ejemplo 0,2° E en Santiago y 12,4° E en Punta Arenas). Se usa en la ruta, el TRK/BRG y los cercanos.</p>
+      </section>
       {!simMode && <>
       <button onClick={() => setOffline(true)} className="flex w-full items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 text-left active:bg-surface-3">
         <span>
@@ -103,7 +115,7 @@ export function ProfileSettings() {
       <section className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
         <p className="font-semibold text-warn">Aviso importante</p>
         <p className="mt-1 text-muted">
-          Rumbo es una ayuda de conciencia situacional, no un instrumento certificado. Los rumbos se muestran como verdaderos (°T).
+          Rumbo es una ayuda de conciencia situacional, no un instrumento certificado. {settings.magnetic !== false ? "Los rumbos se muestran magnéticos (°M) con la declinación del modelo WMM2025." : "Los rumbos se muestran como verdaderos (°T)."}
           Planifica siempre con cartas y publicaciones oficiales.
         </p>
       </section>

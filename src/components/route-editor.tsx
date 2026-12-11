@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import { searchAirports, toWaypoint } from "@/lib/airports";
 import { bearingDeg, distanceNm, fmt3 } from "@/lib/geo";
+import { cruiseOptions, cruiseParity, showCourse, toMagnetic } from "@/lib/magnetic";
 import { routeShareUrl } from "@/lib/route-share";
 import { loadAipPoints, searchAipPoints, type AipPoint } from "@/lib/aip";
 import type { WindsResponse } from "@/app/api/winds/route";
@@ -39,8 +40,26 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
   const legs = route.map((w, i) => {
     if (i === 0) return null;
     const prev = route[i - 1];
-    return { dist: distanceNm(prev, w), course: bearingDeg(prev, w) };
+    const course = bearingDeg(prev, w);
+    return { dist: distanceNm(prev, w), course, magCourse: toMagnetic(course, prev) };
   });
+  const magnetic = settings.magnetic !== false;
+  const unit = magnetic ? "°M" : "°T";
+  const show = (trueDeg: number, at: { lat: number; lon: number }) => fmt3(showCourse(trueDeg, at, magnetic));
+  // Nivel de crucero (AIP ENR 1.7-3) solo en los tramos en ruta: en SID, STAR e IAC mandan las
+  // altitudes del procedimiento. Con procedimientos en la ruta se asume vuelo IFR.
+  const plannedAlt = settings.plannedAltFt || 4500;
+  const vfr = !route.some((w) => w.proc === "SID" || w.proc === "STAR" || w.proc === "IAC");
+  const isProc = (w?: Waypoint) => w?.proc === "SID" || w?.proc === "STAR" || w?.proc === "IAC";
+  const levelWarn = legs.map((l, i) => {
+    if (!l || l.dist < 5 || (isProc(route[i - 1]) && isProc(route[i]))) return null;
+    if (isProc(route[i - 1]) && route[i - 1].proc !== "SID") return null;
+    if (isProc(route[i]) && route[i].proc !== "STAR") return null;
+    const o = cruiseOptions(plannedAlt, l.magCourse, vfr);
+    return o.ok ? null : o;
+  });
+  // Con un solo tramo el aviso ya está en «Altitud y viento»: no repetirlo en la lista.
+  if (legs.filter(Boolean).length < 2) levelWarn.fill(null);
   const total = legs.reduce((s, l) => s + (l?.dist ?? 0), 0);
   const wind = useRouteWinds(route, settings.plannedAltFt || 4500);
   // Triángulo de velocidades por tramo: corrección de deriva, rumbo a mantener y velocidad sobre tierra.
@@ -126,13 +145,18 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
               <li key={w.id}>
                 {legs[i] && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-surface/60 px-3 py-1 pl-12 font-mono text-xs text-muted">
-                    <span>↓ {fmt3(legs[i]!.course)}°T</span>
+                    <span>↓ {show(legs[i]!.course, route[i - 1])}{unit}</span>
                     <span>{legs[i]!.dist.toFixed(1)} nm</span>
                     <span>{fmtTime(legs[i]!.dist / (windLegs[i]?.gs ?? tas))}</span>
                     {windLegs[i] && (
                       <span className="w-full text-accent" title="Viento, rumbo a mantener y velocidad sobre tierra">
                         {fmt3(windLegs[i]!.w.dir)}°/{windLegs[i]!.w.kt} kt
-                        {windLegs[i]!.hdg != null ? ` · HDG ${fmt3(windLegs[i]!.hdg!)}°T · GS ${Math.round(windLegs[i]!.gs!)}` : " · viento > TAS"}
+                        {windLegs[i]!.hdg != null ? ` · HDG ${show(windLegs[i]!.hdg!, route[i - 1])}${unit} · GS ${Math.round(windLegs[i]!.gs!)}` : " · viento > TAS"}
+                      </span>
+                    )}
+                    {levelWarn[i] && (
+                      <span className="w-full font-sans text-warn" title="Tabla de niveles de crucero, AIP Chile ENR 1.7-3">
+                        {plannedAlt} ft no va con {fmt3(legs[i]!.magCourse)}°M ({vfr ? "VFR" : "IFR"}): usa {[levelWarn[i]!.below, levelWarn[i]!.above].filter((x) => x != null).join(" o ")} ft
                       </span>
                     )}
                   </div>
@@ -154,7 +178,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
 
           <ProcButtons />
           <AirwayPicker />
-          <WindPanel wind={wind} />
+          <WindPanel wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null} />
           <RouteZonesList />
           <div className="grid grid-cols-2 gap-2">
             {route.length > 1 && settings.mode === "sim" && (
@@ -163,7 +187,9 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
             <Button onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>
             <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
           </div>
-          <p className="text-xs text-muted">Rumbos verdaderos (°T), sin viento. Al navegar, al llegar a 1 nm de un punto pasa al siguiente.</p>
+          <p className="text-xs text-muted">
+            {magnetic ? "Rumbos magnéticos (°M, declinación WMM2025)" : "Rumbos verdaderos (°T)"}{wind.data ? ", con el viento pronosticado" : ", sin viento"}. Al navegar, al llegar a 1 nm de un punto pasa al siguiente.
+          </p>
         </>
       )}
       {sharing && <ShareRoute onClose={() => setSharing(false)} />}
@@ -320,11 +346,31 @@ function useRouteWinds(route: { lat: number; lon: number; id: string }[], altFt:
   return { data: forKey === key ? data : null, loading, error, hour, setHour, load };
 }
 
-function WindPanel({ wind }: { wind: WindState }) {
+function WindPanel({ wind, magnetic, cruise }: { wind: WindState; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null }) {
   const { settings, updateSettings } = useNav();
+  const alt = settings.plannedAltFt || 4500;
+  const opt = cruise ? cruiseOptions(alt, cruise.magTrack, cruise.vfr) : null;
+  const odd = cruise ? cruiseParity(cruise.magTrack) === "impar" : false;
   return (
     <section className="rounded-xl bg-surface-2 p-3">
-      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Viento en ruta</h3>
+      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Altitud y viento en ruta</h3>
+      {cruise && opt && (
+        <div className={`mb-2 rounded-lg px-2.5 py-2 text-xs ${opt.ok ? "bg-good/10 text-text" : "bg-warn/15 text-text"}`}>
+          <p>
+            <span className="font-semibold">Nivel de crucero:</span> derrota {fmt3(cruise.magTrack)}°M → {cruise.vfr ? "VFR" : "IFR"} en miles {odd ? "impares" : "pares"}{cruise.vfr ? " + 500" : ""}
+            {" "}({cruise.vfr ? (odd ? "3500, 5500, 7500…" : "4500, 6500, 8500…") : (odd ? "FL050, 070, 090…" : "FL060, 080, 100…")}).
+          </p>
+          {opt.ok ? <p className="mt-0.5 text-good">{alt} ft es correcto.</p> : (
+            <p className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="text-warn">{alt} ft no corresponde.</span>
+              {[opt.below, opt.above].filter((x): x is number => x != null).map((ft) => (
+                <button key={ft} onClick={() => updateSettings({ plannedAltFt: ft })} className="rounded-md bg-surface px-2 py-1 font-mono font-semibold text-accent active:bg-surface-3">Usar {ft}</button>
+              ))}
+            </p>
+          )}
+          <p className="mt-1 text-[10px] text-muted">AIP Chile ENR 1.7-3: de 030° a 209° impares, de 210° a 029° pares (derrota magnética).</p>
+        </div>
+      )}
       <div className="mb-2 grid grid-cols-2 gap-2">
         <label className="rounded-lg bg-surface px-2 py-1.5">
           <span className="block text-[10px] tracking-wider text-muted uppercase">Altitud (ft)</span>
@@ -345,7 +391,7 @@ function WindPanel({ wind }: { wind: WindState }) {
       {wind.error && <p className="mt-2 text-xs text-warn">{wind.error}</p>}
       {wind.data && (
         <p className="mt-2 text-[11px] text-muted">
-          Viento a {settings.plannedAltFt} ft{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo verdadero a mantener; GS = velocidad sobre tierra.
+          Viento a {settings.plannedAltFt} ft{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
           Fuente: {wind.data.source}.
         </p>
       )}

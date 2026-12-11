@@ -74,6 +74,8 @@ export type Settings = {
   theme: "noche" | "dia";
   /** En iPad y PC: panel de la ruta abierto a la izquierda del mapa. */
   routePanel: boolean;
+  /** Rumbos magnéticos (°M, por defecto) o verdaderos (°T). */
+  magnetic: boolean;
 };
 
 export type AppMode = "nav" | "sim";
@@ -115,7 +117,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

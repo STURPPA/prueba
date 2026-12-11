@@ -3,6 +3,7 @@
 import type { Airport } from "@/lib/airports";
 import { TYPE_LABEL } from "@/lib/airports";
 import { bearingDeg, distanceNm, fmt3, formatCoord } from "@/lib/geo";
+import { fmtVar, magVar, showCourse } from "@/lib/magnetic";
 import { useState } from "react";
 import { useNav } from "./nav-provider";
 import { AipCharts } from "./aip-charts";
@@ -72,7 +73,7 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
 }
 
 function InfoTab({ a }: { a: Airport }) {
-  const { fix } = useNav();
+  const { fix, settings } = useNav();
   const { airportExtras } = useOverlays();
   const extras = airportExtras[a.ident] ?? [];
   return (
@@ -80,9 +81,9 @@ function InfoTab({ a }: { a: Airport }) {
       <div className="grid grid-cols-3 gap-2">
         <Stat label="Elevación" value={a.elevFt != null ? `${a.elevFt} ft` : "—"} />
         <Stat label="Distancia" value={fix ? `${distanceNm(fix, a).toFixed(1)} nm` : "—"} />
-        <Stat label="Rumbo" value={fix ? `${fmt3(bearingDeg(fix, a))}°` : "—"} />
+        <Stat label="Rumbo" value={fix ? `${fmt3(showCourse(bearingDeg(fix, a), fix, settings.magnetic !== false))}${settings.magnetic !== false ? "°M" : "°T"}` : "—"} />
       </div>
-      <p className="font-mono text-xs text-muted">{formatCoord(a)}</p>
+      <p className="font-mono text-xs text-muted">{formatCoord(a)} · Declinación {fmtVar(magVar(a))}</p>
       {a.runways.length > 0 && (
         <section>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas</h3>
