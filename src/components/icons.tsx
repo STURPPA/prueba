@@ -33,3 +33,4 @@ export const IconChart = (p: P) => (<svg {...base(p)}><path d="M6 3h9l4 4v14H6Z"
 export const IconCloud = (p: P) => (<svg {...base(p)}><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4 4 0 0 1-.5 8.5Z" /></svg>);
 export const IconGear = (p: P) => (<svg {...base(p)}><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" /></svg>);
 export const IconBook = (p: P) => (<svg {...base(p)}><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2Z" /><path d="M4 21V5M8 7h7" /></svg>);
+export const IconGlide = (p: P) => (<svg {...base(p)}><circle cx="12" cy="12" r="9" strokeDasharray="3 2.5" /><path d="M12 8v8M8.5 11.5h7M10.5 15.5h3" /></svg>);

@@ -6,6 +6,7 @@ import { OfflinePanel, useOfflinePacks, useOnline } from "./offline-panel";
 import { formatBytes } from "@/lib/offline";
 import { ModeSwitch } from "./welcome";
 import Link from "next/link";
+import { GlideSettings } from "./glide";
 
 export function ProfileSettings() {
   const { settings, updateSettings, status } = useNav();
@@ -41,6 +42,7 @@ export function ProfileSettings() {
         </div>
         <p className="text-xs text-muted">Magnéticos como en las cartas y la brújula: la declinación se calcula en el teléfono con el modelo WMM2025 (por ejemplo 0,2° E en Santiago y 12,4° E en Punta Arenas). Se usa en la ruta, el TRK/BRG y los cercanos.</p>
       </section>
+      <GlideSettings />
       {!simMode && <>
       <button onClick={() => setOffline(true)} className="flex w-full items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 text-left active:bg-surface-3">
         <span>

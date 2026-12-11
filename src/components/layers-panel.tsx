@@ -46,6 +46,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
       </div>
       <Check label="Aeródromos pequeños e hidrobases (OurAirports)" checked={settings.showAirstrips} onChange={(v) => updateSettings({ showAirstrips: v })} />
       <Check label="Puntos significativos del AIP Chile (fijos y waypoints)" checked={settings.showAipPoints} onChange={(v) => updateSettings({ showAipPoints: v })} />
+      <Check label="Anillo de planeo: hasta dónde llegas sin motor y qué campos quedan dentro" checked={settings.glideRing} onChange={(v) => updateSettings({ glideRing: v })} />
       <ChartOverlaySettings />
 
       <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Capas de Google Earth (KML/KMZ)</h3>
