@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
+import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait";
 
@@ -52,6 +53,8 @@ export type Settings = {
   plannedAltFt: number;
   /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
   hiddenLayers: string[];
+  /** Versión de las capas ocultas por omisión ya aplicadas a este dispositivo. */
+  layerDefaults?: number;
   /** Superponer en el mapa la carta del aeródromo de salida. */
   chartOverlay: boolean;
   /** Opacidad de la carta superpuesta (0–1). */
@@ -74,6 +77,12 @@ export type Settings = {
   theme: "noche" | "dia";
   /** En iPad y PC: panel de la ruta abierto a la izquierda del mapa. */
   routePanel: boolean;
+  /** Rumbos magnéticos (°M, por defecto) o verdaderos (°T). */
+  magnetic: boolean;
+  /** Viento cruzado máximo de tu avión (kt), para avisar en «Viento en pista». */
+  xwindMaxKt: number;
+  /** Datos de la aeronave para el plan de vuelo (FPL). */
+  fpl: FplAircraft;
 };
 
 export type AppMode = "nav" | "sim";
@@ -115,7 +124,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
@@ -138,6 +147,11 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     const saved = { ...DEFAULT_SETTINGS, ...loadJSON<Partial<Settings>>("rumbo.settings", {}) };
     // La capa de aeródromos cambió de identificador: conservar las carpetas ocultas.
     saved.hiddenLayers = saved.hiddenLayers.map((h) => h.replace(/^finalcorto(?=::|$)/, "aerodromos-chile").replace(/::Aeródromos Chile @finalcorto\.xlsx$/, "::Aeródromos"));
+    // Las zonas que solo prohíben drones (AIP ENR 5.1) empiezan ocultas, también para quien ya usaba la app.
+    if ((saved.layerDefaults ?? 0) < 1) {
+      saved.hiddenLayers = [...new Set([...saved.hiddenLayers, "aerodromos-chile::Zonas solo drones (RPAS)"])];
+      saved.layerDefaults = 1;
+    }
     // Abierto desde el puente del simulador (…/?sim=1): activar Flight Simulator.
     if (new URLSearchParams(location.search).get("sim") === "1") Object.assign(saved, { sim: true, demo: false, mode: "sim" });
     // El modo manda sobre la fuente de posición.

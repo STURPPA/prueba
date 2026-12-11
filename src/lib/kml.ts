@@ -107,10 +107,22 @@ function geometries(el: Element): GeoJSON.Geometry[] {
   return out;
 }
 
-/** Coordenadas escritas como texto: decimales «-33.45,-70.54» o grados «33 27 05 S 70 32 49 W». */
+/** Coordenadas escritas como texto: grados «33 27 05 S 70 32 49 W» o decimales «-33.45,-70.54». */
 function coordsFromText(text: string): [number, number] | null {
-  const dec = text.match(/COORDENADAS DECIMALES:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i);
-  if (dec) return [Number(dec[2]), Number(dec[1])];
+  // Primero la línea «COORDENADAS:» en grados (la más confiable en las fichas de la DGAC).
+  const line = text.match(/COORDENADAS:\s*([^\n]+)/i)?.[1];
+  const fromLine = line ? dmsFromText(line) : null;
+  if (fromLine) return fromLine;
+  // Decimales con punto («-30.62,-71.27») o con coma decimal («-30,62,-71,27»).
+  const dec = text.match(/COORDENADAS DECIMALES:\s*(-?\d+)[.,](\d+)\s*,\s*(-?\d+)[.,](\d+)/i);
+  if (dec) {
+    const lat = Number(`${dec[1]}.${dec[2]}`), lon = Number(`${dec[3]}.${dec[4]}`);
+    if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return [lon, lat];
+  }
+  return dmsFromText(text);
+}
+
+function dmsFromText(text: string): [number, number] | null {
   const n = "(\\d+(?:[.,]\\d+)?)";
   const dms = text.match(new RegExp(`${n}\\D+?${n}\\D+?${n}\\D*?([NS])\\W+${n}\\D+?${n}\\D+?${n}\\D*?([EWO])`, "i"));
   if (!dms) return null;

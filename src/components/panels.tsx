@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { nearest, searchAirports, toWaypoint, type Airport } from "@/lib/airports";
 import { distanceNm, fmt3 } from "@/lib/geo";
+import { showCourse } from "@/lib/magnetic";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
 import { Button, Sheet } from "./sheet";
@@ -71,7 +72,7 @@ export function DirectToPanel({ onClose, onPick }: { onClose: () => void; onPick
 
 export function NearestPanel({ onClose, onPick }: { onClose: () => void; onPick: (a: Airport) => void }) {
   const { airports } = useAirports();
-  const { fix, directTo } = useNav();
+  const { fix, directTo, settings } = useNav();
   const list = useMemo(() => (airports && fix ? nearest(fix, 20) : []), [airports, fix]);
   return (
     <Sheet title="Aeródromos cercanos" onClose={onClose} tall>
@@ -85,7 +86,7 @@ export function NearestPanel({ onClose, onPick }: { onClose: () => void; onPick:
                 <span className="flex shrink-0 items-center gap-2">
                   <span className="text-right font-mono text-xs leading-tight">
                     <span className="block font-semibold">{distNm.toFixed(1)} nm</span>
-                    <span className="block text-muted">{fmt3(brg)}°</span>
+                    <span className="block text-muted">{fmt3(showCourse(brg, fix!, settings.magnetic !== false))}{settings.magnetic !== false ? "°M" : "°T"}</span>
                   </span>
                   <DirectButton onClick={() => { directTo(toWaypoint(a)); onClose(); }} />
                 </span>

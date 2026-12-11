@@ -10,7 +10,7 @@ import { useNav } from "./nav-provider";
 import { buildRoute } from "@/lib/proc-route";
 import { IconClose, IconMinus, IconPlus } from "./icons";
 
-const TYPE_ORDER: AipChartType[] = ["VAC", "AD", "IAC", "SID", "STAR", "AD2"];
+const TYPE_ORDER: AipChartType[] = ["VAC", "VFR", "AD", "IAC", "SID", "STAR", "AD2"];
 
 export function useAipAerodrome(icao: string | undefined) {
   const [ad, setAd] = useState<AipAerodrome | null>(null);
@@ -115,9 +115,14 @@ export function AipCharts({ icao }: { icao: string }) {
               Las cartas convencionales (VOR, ILS) no traen tabla de puntos: de ellas se listan los fijos con nombre para que los sumes a la ruta en el orden de la carta.
             </p>
           )}
+          {current === "VFR" && (
+            <p className="mt-1.5 text-[11px] text-muted">
+              Rutas visuales y procedimientos VFR locales del AIP Chile Vol. I (ENR 7), con puntos de llamada, altitudes y frecuencias.
+            </p>
+          )}
           <button onClick={saveOffline} disabled={offline !== "idle"}
             className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-xs font-semibold text-muted disabled:opacity-70">
-            {offline === "idle" ? `Guardar las ${ad.charts.length} cartas para usar sin conexión` : offline === "loading" ? "Guardando cartas…" : "Cartas guardadas en este dispositivo ✓"}
+            {offline === "idle" ? (ad.charts.length === 1 ? "Guardar la carta para usar sin conexión" : `Guardar las ${ad.charts.length} cartas para usar sin conexión`) : offline === "loading" ? "Guardando cartas…" : "Cartas guardadas en este dispositivo ✓"}
           </button>
           <p className="mt-1.5 text-[11px] text-muted">AIP Chile (DGAC): Vol. I AMDT 68 · Vol. II AMDT 104 (26 NOV 2026). Verifica la vigencia y los NOTAM antes de volar.</p>
         </>
