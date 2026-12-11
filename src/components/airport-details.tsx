@@ -10,6 +10,7 @@ import { AipCharts } from "./aip-charts";
 import { AeroInfo, CatBadge, flightCatOf, useAero } from "./aero-info";
 import { AeroCams } from "./aero-cams";
 import { useOverlays } from "./overlays-provider";
+import { RunwayWind } from "./runway-wind";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -63,7 +64,7 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
         ))}
       </div>
       {current === "info" && <InfoTab a={a} />}
-      {current === "clima" && <AeroInfo icao={a.ident} part="wx" aero={aero} />}
+      {current === "clima" && <div className="space-y-3"><AeroInfo icao={a.ident} part="wx" aero={aero} /><RunwayWind a={a} metarRaw={aero.data?.metar?.raw} /></div>}
       {current === "notam" && <AeroInfo icao={a.ident} part="notam" aero={aero} />}
       {current === "cartas" && <AipCharts icao={a.ident} />}
       {current === "camaras" && <AeroCams icao={a.ident} />}
@@ -76,10 +77,31 @@ function InfoTab({ a }: { a: Airport }) {
   const { fix, settings } = useNav();
   const { airportExtras } = useOverlays();
   const extras = airportExtras[a.ident] ?? [];
+  // Datos de la DGAC (capa «Aeródromos de Chile») que repiten lo de arriba: no se muestran dos veces.
+  // Elevación y pistas de la DGAC mandan sobre las de OurAirports cuando calzan.
+  const dgac = extras.find((x) => x.props.desc.trim());
+  const dgacRows = dgac ? dgac.props.desc.split("\n").map((line) => {
+    const i = line.indexOf(":");
+    return i < 0 ? null : [line.slice(0, i).trim(), line.slice(i + 1).trim()] as const;
+  }).filter((x): x is readonly [string, string] => !!x) : [];
+  const dgacVal = (k: string) => dgacRows.find(([key]) => key === k)?.[1];
+  const dgacElev = Number(dgacVal("Elevación (ft)")?.replace(/\D/g, "") || NaN);
+  const elevFt = Number.isFinite(dgacElev) && dgacElev > 0 ? dgacElev : a.elevFt;
+  const orient = dgacVal("Orientación")?.split(/\s+-\s+/) ?? [];
+  const dims = dgacVal("Dimensión (m)")?.split(/\s+-\s+/) ?? [];
+  const normRwy = (n: string) => n.replace(/\b0(\d)/g, "$1").replace(/\s/g, "").split("/").sort().join("/");
+  const dgacDim = new Map<string, string>();
+  if (orient.length && orient.length === dims.length) orient.forEach((o, i) => dgacDim.set(normRwy(o), dims[i].replace(/\s*X\s*/i, " × ")));
+  const rwyMatched = a.runways.length > 0 && a.runways.every((r) => dgacDim.has(normRwy(r.name)));
+  const hidden = new Set(["Coordenadas", "Elevación (ft)", ...(rwyMatched ? ["Orientación", "Dimensión (m)"] : [])]);
+  if (dgacVal("Ciudad")?.toLowerCase() === a.city.toLowerCase()) hidden.add("Ciudad");
   return (
     <div className="space-y-4">
+      {/CLSD/.test(dgacVal("Uso") ?? "") && (
+        <p className="rounded-xl border border-bad/40 bg-bad/10 px-3 py-2 text-sm font-semibold text-bad">Aeródromo cerrado según la DGAC (uso: {dgacVal("Uso")}).</p>
+      )}
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="Elevación" value={a.elevFt != null ? `${a.elevFt} ft` : "—"} />
+        <Stat label="Elevación" value={elevFt != null ? `${elevFt} ft` : "—"} />
         <Stat label="Distancia" value={fix ? `${distanceNm(fix, a).toFixed(1)} nm` : "—"} />
         <Stat label="Rumbo" value={fix ? `${fmt3(showCourse(bearingDeg(fix, a), fix, settings.magnetic !== false))}${settings.magnetic !== false ? "°M" : "°T"}` : "—"} />
       </div>
@@ -91,8 +113,9 @@ function InfoTab({ a }: { a: Airport }) {
             {a.runways.map((r, i) => (
               <li key={i} className="flex justify-between px-3 py-2.5">
                 <span className="font-mono font-semibold">{r.name}</span>
-                <span className="text-muted">
-                  {r.lengthFt ? `${r.lengthFt.toLocaleString("es")} ft · ${Math.round(r.lengthFt * 0.3048)} m` : ""}
+                <span className="text-right text-muted">
+                  {dgacDim.has(normRwy(r.name)) ? <>{dgacDim.get(normRwy(r.name))} m <span className="text-[10px] font-semibold text-accent">DGAC</span></>
+                    : r.lengthFt ? `${r.lengthFt.toLocaleString("es")} ft · ${Math.round(r.lengthFt * 0.3048)} m` : ""}
                   {r.surface ? ` · ${r.surface}` : ""}
                 </span>
               </li>
@@ -113,14 +136,11 @@ function InfoTab({ a }: { a: Airport }) {
           </ul>
         </section>
       )}
-      {extras.filter((x) => x.props.desc.trim()).slice(0, 1).map((x) => (
-        <section key={`${x.overlayId}:${x.props.fid}`}>
+      {dgac && dgacRows.some(([k]) => !hidden.has(k)) && (
+        <section key={`${dgac.overlayId}:${dgac.props.fid}`}>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Información adicional</h3>
           <dl className="divide-y divide-line rounded-xl bg-surface-2">
-            {x.props.desc.split("\n").map((line) => {
-              const i = line.indexOf(":");
-              if (i < 0) return null;
-              const k = line.slice(0, i).trim(), v = line.slice(i + 1).trim();
+            {dgacRows.filter(([k]) => !hidden.has(k)).map(([k, v]) => {
               const value = k === "Teléfono" ? <a href={`tel:+${v.replace(/\D/g, "")}`} className="text-accent">{v}</a>
                 : k === "Correo" ? <a href={`mailto:${v}`} className="break-all text-accent">{v}</a> : v;
               return (
@@ -132,7 +152,7 @@ function InfoTab({ a }: { a: Airport }) {
             })}
           </dl>
         </section>
-      ))}
+      )}
     </div>
   );
 }

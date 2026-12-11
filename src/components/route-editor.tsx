@@ -16,6 +16,7 @@ import { Button } from "./sheet";
 import { chooseAirway, setAirwayLevel, useAirwayState } from "./airway-auto";
 import { IconChart, IconClose, IconCloud, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
 import { CatBadge, flightCatOf, useAero } from "./aero-info";
+import { BestRunwayLine } from "./runway-wind";
 import type { Waypoint } from "./nav-provider";
 
 const fmtTime = (hours: number) => {
@@ -214,6 +215,8 @@ function EndpointCards({ route, onOpenAirport }: { route: Waypoint[]; onOpenAirp
 function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
   const icao = w.ident && /^[A-Z]{4}$/.test(w.ident) ? w.ident : null;
   const aero = useAero(icao, w.lat, w.lon);
+  const { airports } = useAirports();
+  const airport = useMemo(() => (icao ? airports?.find((x) => x.ident === icao) : undefined), [airports, icao]);
   const chile = !!icao && /^SC[A-Z0-9]{2}$/.test(icao);
   return (
     <div className="rounded-xl bg-surface-2 p-2.5">
@@ -223,6 +226,7 @@ function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onO
       </div>
       <p className="truncate font-mono text-lg leading-tight font-bold">{w.ident ?? w.name}</p>
       {w.ident && w.name !== w.ident && <p className="truncate text-xs text-muted">{w.name}</p>}
+      <BestRunwayLine a={airport} metarRaw={aero.data?.metar?.raw} />
       {icao && onOpenAirport && (
         <div className="mt-2 grid grid-cols-2 gap-1.5">
           <button onClick={() => onOpenAirport(icao, "clima")} className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-surface text-xs font-semibold text-accent active:bg-surface-3">
