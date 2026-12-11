@@ -53,6 +53,8 @@ export type Settings = {
   plannedAltFt: number;
   /** Capas o carpetas de capas ocultas: "idCapa" o "idCapa::carpeta". */
   hiddenLayers: string[];
+  /** Versión de las capas ocultas por omisión ya aplicadas a este dispositivo. */
+  layerDefaults?: number;
   /** Superponer en el mapa la carta del aeródromo de salida. */
   chartOverlay: boolean;
   /** Opacidad de la carta superpuesta (0–1). */
@@ -145,6 +147,11 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     const saved = { ...DEFAULT_SETTINGS, ...loadJSON<Partial<Settings>>("rumbo.settings", {}) };
     // La capa de aeródromos cambió de identificador: conservar las carpetas ocultas.
     saved.hiddenLayers = saved.hiddenLayers.map((h) => h.replace(/^finalcorto(?=::|$)/, "aerodromos-chile").replace(/::Aeródromos Chile @finalcorto\.xlsx$/, "::Aeródromos"));
+    // Las zonas que solo prohíben drones (AIP ENR 5.1) empiezan ocultas, también para quien ya usaba la app.
+    if ((saved.layerDefaults ?? 0) < 1) {
+      saved.hiddenLayers = [...new Set([...saved.hiddenLayers, "aerodromos-chile::Zonas solo drones (RPAS)"])];
+      saved.layerDefaults = 1;
+    }
     // Abierto desde el puente del simulador (…/?sim=1): activar Flight Simulator.
     if (new URLSearchParams(location.search).get("sim") === "1") Object.assign(saved, { sim: true, demo: false, mode: "sim" });
     // El modo manda sobre la fuente de posición.

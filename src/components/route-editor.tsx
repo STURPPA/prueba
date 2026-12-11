@@ -6,6 +6,7 @@ import { searchAirports, toWaypoint } from "@/lib/airports";
 import { bearingDeg, distanceNm, fmt3 } from "@/lib/geo";
 import { cruiseOptions, cruiseParity, showCourse, toMagnetic } from "@/lib/magnetic";
 import { routeShareUrl } from "@/lib/route-share";
+import { altInside, zoneLimits } from "@/lib/zone-limits";
 import { legTerrain, minSafeAlt, terrainRule, type LegTerrain } from "@/lib/terrain";
 import { loadAipPoints, searchAipPoints, type AipPoint } from "@/lib/aip";
 import type { WindsResponse } from "@/app/api/winds/route";
@@ -210,7 +211,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           <WindPanel wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null}
             terrain={terrainMax ? { maxFt: terrainMax.t.maxFt, leg: `${route[terrainMax.i - 1].ident ?? route[terrainMax.i - 1].name}–${route[terrainMax.i].ident ?? route[terrainMax.i].name}`, complete: terrain.every((t, i) => i === 0 || t?.complete), vfr } : null} />
           {route.length > 1 && <FlightPlanPanel route={route} vfr={vfr} eetHours={windTime ?? total / tas} departInH={wind.hour} />}
-          <RouteZonesList />
+          <RouteZonesList vfr={vfr} />
           <div className="grid grid-cols-2 gap-2">
             {route.length > 1 && settings.mode === "sim" && (
               <Button className="col-span-2" onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
@@ -487,9 +488,10 @@ function WindPanel({ wind, magnetic, cruise, terrain }: { wind: WindState; magne
 }
 
 /** Zonas de las capas KML que cruza la ruta o el Direct-To. */
-function RouteZonesList() {
+function RouteZonesList({ vfr }: { vfr: boolean }) {
   const all = useRouteZones();
   const { settings, updateSettings } = useNav();
+  const alt = settings.plannedAltFt || 4500;
   // Una zona dibujada en varias partes (MultiGeometry) se lista una sola vez.
   const zones = all.filter((z, i) => all.findIndex((y) => y.overlayId === z.overlayId && y.props.name === z.props.name && y.props.folder === z.props.folder) === i);
   return (
@@ -511,9 +513,23 @@ function RouteZonesList() {
               <span className="min-w-0">
                 <span className="font-semibold">{z.props.name || "Sin nombre"}</span>
                 <span className="text-muted"> · {z.props.folder}</span>
-                {z.props.desc && z.props.desc !== z.props.name && (
-                  <span className="block truncate text-xs text-muted">{z.props.desc.split("\n").join(" · ")}</span>
-                )}
+                {(() => {
+                  const l = zoneLimits(z.props.desc);
+                  if (!l) return z.props.desc && z.props.desc !== z.props.name && (
+                    <span className="block truncate text-xs text-muted">{z.props.desc.split("\n").join(" · ")}</span>
+                  );
+                  const inside = altInside(l, alt, vfr);
+                  return (
+                    <>
+                      <span className="block text-xs">
+                        <span className="font-mono">{l.upper} / {l.lower}</span>
+                        {inside === true && <span className="ml-1.5 font-semibold text-bad">· {alt} ft queda dentro</span>}
+                        {inside === false && <span className="ml-1.5 text-good">· {alt} ft queda fuera</span>}
+                      </span>
+                      {l.rest.length > 0 && <span className="line-clamp-2 block text-xs text-muted">{l.rest.join(" ")}</span>}
+                    </>
+                  );
+                })()}
               </span>
             </li>
           ))}

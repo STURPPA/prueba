@@ -53,6 +53,51 @@ function airportDesc(desc) {
   return lines.join("\n");
 }
 
+/**
+ * Zonas P/R/D del AIP (ENR 5.1, ver scripts/aip-zones.py): mandan sobre el dibujo del KML, que
+ * tenía 33 de las 78 zonas, sin límites verticales y algunos círculos con otro radio. Las zonas que
+ * solo prohíben drones van en su propia carpeta (oculta por omisión).
+ */
+const RPAS_FOLDER = "Zonas solo drones (RPAS)";
+function addAipZones(o) {
+  const zones = JSON.parse(readFileSync("public/data/aip-zones.json", "utf8"));
+  const FOLDER = { P: "Zonas Prohibidas", R: "Zonas Restringidas", D: "Zonas Peligrosas" };
+  const style = (folder) => {
+    const f = o.data.features.find((x) => x.properties.folder === folder);
+    const { stroke, strokeWidth, fill, fillOpacity, color } = f.properties;
+    return { stroke, strokeWidth, fill, fillOpacity, color };
+  };
+  const styles = Object.fromEntries(Object.values(FOLDER).map((f) => [f, style(f)]));
+  styles[RPAS_FOLDER] = { stroke: "#b06cff", strokeWidth: 1, fill: "#b06cff", fillOpacity: 0.25, color: "#b06cff" };
+  const idOf = (name) => /^SC-[PRD]\d+/.exec(name)?.[0];
+  const byId = new Map(zones.map((z) => [z.id, z]));
+  const desc = (z) => [
+    `Límite superior: ${z.upper}`, `Límite inferior: ${z.lower}`, `FIR: ${z.fir}`,
+    ...(z.remarks ? [z.remarks] : []), ...(z.rpas ? ["Solo para drones (RPA/RPAS)."] : []), "Fuente: AIP Chile ENR 5.1.",
+  ].join("\n");
+  // Zonas del KML: se quitan las que el AIP dibuja; las demás quedan con los datos del AIP.
+  o.data.features = o.data.features.filter((f) => {
+    const id = Object.values(FOLDER).includes(f.properties.folder) && idOf(f.properties.name);
+    const z = id && byId.get(id);
+    if (!z) return true;
+    if (z.ring) return false;
+    f.properties.name = `${z.id} - ${z.name}`;
+    f.properties.desc = desc(z);
+    return true;
+  });
+  for (const z of zones) {
+    if (!z.ring) continue;
+    const folder = z.rpas ? RPAS_FOLDER : FOLDER[z.type];
+    o.data.features.push({
+      type: "Feature",
+      geometry: { type: "Polygon", coordinates: [z.ring.map(([x, y]) => [Math.round(x * 1e5) / 1e5, Math.round(y * 1e5) / 1e5])] },
+      properties: { name: `${z.id} - ${z.name}`, desc: desc(z), folder, ...styles[folder] },
+    });
+  }
+  const i = o.folders.indexOf("Zonas Prohibidas");
+  if (!o.folders.includes(RPAS_FOLDER)) o.folders.splice(i + 1, 0, RPAS_FOLDER);
+}
+
 for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
   const bytes = new Uint8Array(readFileSync(`scripts/capas/${src}.kmz`));
   const o = parseKmlFile(bytes, `${src}.kmz`);
@@ -91,6 +136,13 @@ for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
     const [x, y] = f.geometry.coordinates;
     if (Math.abs(x - lon) > 0.05 || Math.abs(y - lat) > 0.05) f.geometry.coordinates = round([lon, lat]);
   }
+  // Radioayudas: el VOR/DME IQQ venía 12 NM al norte; posición del AIP ENR 4.1 (20 34 15 S 70 10 59 W).
+  for (const f of o.data.features) {
+    if (f.properties.folder === "Radioayudas" && f.properties.name === "IQQ" && /VOR/.test(f.properties.desc)) f.geometry.coordinates = round([-(70 + 10 / 60 + 59 / 3600), -(20 + 34 / 60 + 15 / 3600)]);
+  }
+  // ATZ El Bosque: 188,8 MHz es una errata; la TWR de SCBQ es 118.8 MHz (AIP ENR 2.1).
+  for (const f of o.data.features) if (f.properties.folder === "ATZ") f.properties.desc = f.properties.desc.replace("188,8 MHz", "118,8 MHz");
+  addAipZones(o);
   o.data.features.forEach((f, i) => (f.properties.fid = i));
   writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
   console.log(out, o.data.features.length, "elementos", o.folders);
