@@ -15,6 +15,8 @@ import { loadSite, nearbyAirports, notamAt, notamLayers, resetNotamLayers, syncN
 import { MAP_STYLES, OFFLINE_STYLE, DEM_SOURCE, LABEL_FONT, LABEL_FONT_BOLD, AEROWAY_SOURCE, aerowayLayers } from "@/lib/map-styles";
 import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 import { routeProfile } from "@/lib/route-profile";
+import { pointCruise } from "@/lib/leg-alt";
+import { useProcPreview, type ProcPreview } from "@/lib/proc-preview";
 import { addRoute3dLayers, resetRoute3d, syncRoute3d } from "./route-3d";
 
 export type NavMapHandle = {
@@ -69,6 +71,10 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const styleId = useRef(settings.mapStyle);
   const terrain3d = useRef(settings.terrain3d);
   const glideRef = useRef(glide);
+  const preview = useProcPreview();
+  const previewRef = useRef<ProcPreview | null>(null);
+  /** Cámara y ruta de antes de la vista previa, para volver al cerrarla. */
+  const beforePreview = useRef<{ center: [number, number]; zoom: number; bearing: number; pitch: number; route: unknown } | null>(null);
 
   useEffect(() => { handlers.current = { onUserPan, onSelectAirport, onSelectPoint, onSelectFeature }; });
 
@@ -153,6 +159,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       const o = overlayState.current;
       syncKmlLayers(map, o.overlays, o.hidden, o.zones, o.merged);
       setGlide(map, glideRef.current);
+      showPreview(map, previewRef.current);
       resetNotamLayers(map);
       syncNotamLayers(map, "aw", notamSites.current);
     });
@@ -291,8 +298,40 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   useEffect(() => {
     data.current = { ...data.current, fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d };
     const map = mapRef.current;
-    if (map?.getSource("route")) refreshOverlays(map, data.current, null);
+    if (map?.getSource("route")) {
+      refreshOverlays(map, data.current, null);
+      if (previewRef.current) showPreview(map, previewRef.current);
+    }
   }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
+
+  // Vista previa de SID/STAR/IAC: solo el procedimiento, encuadrado sobre el aeródromo.
+  useEffect(() => {
+    previewRef.current = preview;
+    const map = mapRef.current;
+    if (!map || !map.getSource("route")) return;
+    showPreview(map, preview);
+    if (!preview) refreshOverlays(map, data.current, null);
+    if (preview) {
+      if (!beforePreview.current) {
+        const c = map.getCenter();
+        beforePreview.current = { center: [c.lng, c.lat], zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch(), route: data.current.route };
+      }
+      const sel = preview.lines.filter((l) => l.selected).flatMap((l) => l.points);
+      const pts: LatLon[] = sel.length ? sel : preview.lines.flatMap((l) => l.points);
+      if (preview.airport) pts.push(preview.airport);
+      if (!pts.length) return;
+      const lons = pts.map((p) => p.lon), lats = pts.map((p) => p.lat);
+      const wide = window.innerWidth >= 768;
+      const padding = wide ? { top: 90, bottom: 60, left: 50, right: 450 } : { top: 90, bottom: Math.round(window.innerHeight * 0.5) + 20, left: 40, right: 70 };
+      map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding, maxZoom: 12, duration: 700, bearing: 0 });
+    } else if (beforePreview.current) {
+      const b = beforePreview.current;
+      beforePreview.current = null;
+      // Si se cargó el procedimiento, mostrar la ruta nueva entera; si se canceló, volver a donde estaba.
+      if (b.route !== data.current.route && data.current.route.length > 1) fitPoints(map, data.current.route, true);
+      else map.easeTo({ center: b.center, zoom: b.zoom, bearing: b.bearing, pitch: b.pitch, duration: 600 });
+    }
+  }, [preview]);
 
   // Anillo de planeo.
   useEffect(() => {
@@ -429,6 +468,8 @@ function addOverlays(map: MLMap, satellite: boolean) {
   map.addSource("direct", { type: "geojson", data: empty });
   map.addSource("track", { type: "geojson", data: empty });
   map.addSource("aip-pts", { type: "geojson", data: empty });
+  map.addSource("proc-prev", { type: "geojson", data: empty });
+  map.addSource("proc-prev-pts", { type: "geojson", data: empty });
 
   map.addSource("glide", { type: "geojson", data: empty });
   map.addSource("glide-fields", { type: "geojson", data: empty });
@@ -522,6 +563,75 @@ function addOverlays(map: MLMap, satellite: boolean) {
       "text-anchor": "left", "text-offset": [1.1, 0], "text-optional": true,
     },
     paint: { "text-color": "#f6c8ff", "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
+  });
+
+  // Vista previa de procedimientos: las opciones en gris y la elegida en magenta, con sus puntos.
+  map.addLayer({
+    id: "proc-prev-other", type: "line", source: "proc-prev", filter: ["!", ["get", "sel"]],
+    paint: { "line-color": "#cbd5e1", "line-width": 2, "line-opacity": 0.55, "line-dasharray": [2, 1.5] },
+    layout: { "line-cap": "round", "line-join": "round" },
+  });
+  map.addLayer({
+    id: "proc-prev-sel", type: "line", source: "proc-prev", filter: ["get", "sel"],
+    paint: { "line-color": "#e040fb", "line-width": 4.5 },
+    layout: { "line-cap": "round", "line-join": "round" },
+  });
+  map.addLayer({
+    id: "proc-prev-name", type: "symbol", source: "proc-prev",
+    layout: { "symbol-placement": "line", "text-field": ["get", "name"], "text-font": LABEL_FONT_BOLD, "text-size": 11, "text-optional": true },
+    paint: { "text-color": ["case", ["get", "sel"], "#f6c8ff", "#e2e8f0"], "text-halo-color": "#0a0e13", "text-halo-width": 1.5 },
+  });
+  map.addLayer({
+    id: "proc-prev-pt", type: "circle", source: "proc-prev-pts",
+    paint: {
+      "circle-radius": ["case", ["get", "sel"], 6, 3.5],
+      "circle-color": ["case", ["get", "sel"], "#e040fb", "#cbd5e1"],
+      "circle-stroke-color": "#0a0e13", "circle-stroke-width": 1.5,
+    },
+  });
+  map.addLayer({
+    id: "proc-prev-label", type: "symbol", source: "proc-prev-pts",
+    filter: ["get", "sel"],
+    layout: {
+      "text-field": ["get", "label"], "text-font": LABEL_FONT_BOLD, "text-size": 11,
+      "text-anchor": "left", "text-offset": [0.9, 0], "text-allow-overlap": false, "text-optional": true,
+    },
+    paint: { "text-color": "#ffffff", "text-halo-color": "#0a0e13", "text-halo-width": 1.8 },
+  });
+}
+
+const ROUTE_LAYERS = ["route-line", "route-pt", "route-pt-num", "route-pt-label", "route-3d-wall", "route-3d-ribbon", "aip-pt", "aip-pt-label"];
+
+/** Muestra u oculta la vista previa de procedimientos; mientras está, la ruta y los puntos del AIP se esconden. */
+function showPreview(map: MLMap, p: ProcPreview | null) {
+  const set = (id: string, fc: GeoJSON.FeatureCollection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(fc);
+  for (const id of ROUTE_LAYERS) {
+    if (!map.getLayer(id)) continue;
+    // Los puntos del AIP tienen su propio interruptor: al salir, refreshOverlays los deja como estaban.
+    if (id.startsWith("aip-pt") && !p) continue;
+    map.setLayoutProperty(id, "visibility", p ? "none" : "visible");
+  }
+  if (!p) {
+    set("proc-prev", empty);
+    set("proc-prev-pts", empty);
+    return;
+  }
+  // La elegida se dibuja encima de las demás; con una elegida, solo ella lleva nombre.
+  const lines = [...p.lines].sort((a, b) => Number(a.selected) - Number(b.selected));
+  const anySel = lines.some((l) => l.selected);
+  set("proc-prev", {
+    type: "FeatureCollection",
+    features: lines.filter((l) => l.points.length > 1).map((l) => ({
+      type: "Feature", properties: { sel: l.selected, name: anySel && !l.selected ? "" : l.name },
+      geometry: { type: "LineString", coordinates: l.points.map((q) => [q.lon, q.lat]) },
+    })),
+  });
+  set("proc-prev-pts", {
+    type: "FeatureCollection",
+    features: lines.flatMap((l) => l.points.map((q) => ({
+      type: "Feature" as const, properties: { sel: l.selected, label: [q.ident, q.note].filter(Boolean).join("\n") },
+      geometry: { type: "Point" as const, coordinates: [q.lon, q.lat] },
+    }))),
   });
 }
 
@@ -632,7 +742,7 @@ type OverlayData = {
   profile?: number[];
 };
 
-type RoutePt = LatLon & { name?: string; ident?: string; note?: string; proc?: string };
+type RoutePt = LatLon & { name?: string; ident?: string; note?: string; proc?: string; legAltFt?: number };
 
 function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCollection | null) {
   const set = (id: string, fc: GeoJSON.FeatureCollection) => (map.getSource(id) as GeoJSONSource | undefined)?.setData(fc);
@@ -649,7 +759,7 @@ function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCo
     else routeCoords.push(...greatCircle(d.route[i - 1], p).slice(1));
   });
   set("route", line(routeCoords));
-  const profile = d.route.length > 1 ? routeProfile(d.route, { cruiseFt: d.cruiseFt, elevOf: d.elevOf }) : [];
+  const profile = d.route.length > 1 ? routeProfile(d.route, { cruiseFt: d.cruiseFt, cruiseAt: pointCruise(d.route, d.cruiseFt), elevOf: d.elevOf }) : [];
   d.profile = profile;
   set("route-pts", {
     type: "FeatureCollection",

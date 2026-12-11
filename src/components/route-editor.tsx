@@ -7,6 +7,8 @@ import { bearingDeg, distanceNm, fmt3 } from "@/lib/geo";
 import { cruiseOptions, cruiseParity, showCourse, toMagnetic } from "@/lib/magnetic";
 import { routeShareUrl } from "@/lib/route-share";
 import { altInside, zoneLimits } from "@/lib/zone-limits";
+import { zonesOnPath } from "@/lib/route-zones";
+import { legAlts, reverseRoute } from "@/lib/leg-alt";
 import { legTerrain, minSafeAlt, terrainRule, type LegTerrain } from "@/lib/terrain";
 import { loadAipPoints, mainFreq, searchAipPoints, type AipPoint } from "@/lib/aip";
 import { useAipFreqs } from "./use-aip-runways";
@@ -14,7 +16,7 @@ import { ServiceHours } from "./service-hours";
 import type { WindsResponse } from "@/app/api/winds/route";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
-import { useRouteZones } from "./overlays-provider";
+import { useOverlays, useRouteZones } from "./overlays-provider";
 import { openProcPicker, useAerodromeProcs } from "./proc-picker";
 import { Button } from "./sheet";
 import { chooseAirway, setAirwayLevel, useAirwayState } from "./airway-auto";
@@ -33,7 +35,7 @@ const fmtTime = (hours: number) => {
 
 /** Editor de ruta: buscar y añadir puntos, tabla de tramos y compartir al celular. */
 export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => void; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
-  const { route, target, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo } = useNav();
+  const { route, target, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo, updateWaypoint } = useNav();
   const [q, setQ] = useState("");
   const { airports } = useAirports(q.trim().length >= 2);
   const [sharing, setSharing] = useState(false);
@@ -57,17 +59,20 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
   // Nivel de crucero (AIP ENR 1.7-3) solo en los tramos en ruta: en SID, STAR e IAC mandan las
   // altitudes del procedimiento. Con procedimientos en la ruta se asume vuelo IFR.
   const plannedAlt = settings.plannedAltFt || 4500;
+  // Cada tramo puede tener su propia altitud; sin ella vuela a la de crucero.
+  const legAlt = legAlts(route, plannedAlt);
+  const perLeg = route.some((w, i) => i > 0 && !!w.legAltFt);
   const vfr = !route.some((w) => w.proc === "SID" || w.proc === "STAR" || w.proc === "IAC");
   const isProc = (w?: Waypoint) => w?.proc === "SID" || w?.proc === "STAR" || w?.proc === "IAC";
   const levelWarn = legs.map((l, i) => {
     if (!l || l.dist < 5 || (isProc(route[i - 1]) && isProc(route[i]))) return null;
     if (isProc(route[i - 1]) && route[i - 1].proc !== "SID") return null;
     if (isProc(route[i]) && route[i].proc !== "STAR") return null;
-    const o = cruiseOptions(plannedAlt, l.magCourse, vfr);
+    const o = cruiseOptions(legAlt[i], l.magCourse, vfr);
     return o.ok ? null : o;
   });
-  // Con un solo tramo el aviso ya está en «Altitud y viento»: no repetirlo en la lista.
-  if (legs.filter(Boolean).length < 2) levelWarn.fill(null);
+  // Con un solo tramo a la altitud de crucero el aviso ya está en «Altitud y viento»: no repetirlo en la lista.
+  if (legs.filter(Boolean).length < 2 && !perLeg) levelWarn.fill(null);
   const total = legs.reduce((s, l) => s + (l?.dist ?? 0), 0);
   const terrain = useRouteTerrain(route, vfr);
   const rule = terrainRule(vfr);
@@ -76,10 +81,10 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
     const t = terrain[i];
     if (!l || !t || (isProc(route[i - 1]) && isProc(route[i]))) return null;
     const min = minSafeAlt(t.maxFt, rule.marginFt);
-    return plannedAlt < min ? min : null;
+    return legAlt[i] < min ? min : null;
   });
   const terrainMax = terrain.reduce<{ t: LegTerrain; i: number } | null>((m, t, i) => (t && (!m || t.maxFt > m.t.maxFt) ? { t, i } : m), null);
-  const wind = useRouteWinds(route, settings.plannedAltFt || 4500);
+  const wind = useRouteWinds(route, legAlt);
   // Triángulo de velocidades por tramo: corrección de deriva, rumbo a mantener y velocidad sobre tierra.
   const windLegs = legs.map((l, i) => {
     const w = wind.data?.winds[i - 1];
@@ -171,6 +176,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                     <span>↓ {show(legs[i]!.course, route[i - 1])}{unit}</span>
                     <span>{legs[i]!.dist.toFixed(1)} nm</span>
                     <span>{fmtTime(legs[i]!.dist / (windLegs[i]?.gs ?? tas))}</span>
+                    <LegAltInput value={w.legAltFt} cruise={plannedAlt} onChange={(ft) => updateWaypoint(w.id, { legAltFt: ft })} />
                     {windLegs[i] && (
                       <span className="w-full text-accent" title="Viento, rumbo a mantener y velocidad sobre tierra">
                         {fmt3(windLegs[i]!.w.dir)}°/{windLegs[i]!.w.kt} kt
@@ -184,12 +190,12 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                     )}
                     {terrainLow[i] && (
                       <span className="w-full font-sans text-bad">
-                        {plannedAlt} ft queda a menos de {rule.marginFt} ft del terreno ({terrain[i]!.maxFt} ft a ±{rule.halfWidthNm} NM): mínimo sugerido {terrainLow[i]} ft
+                        {legAlt[i]} ft queda a menos de {rule.marginFt} ft del terreno ({terrain[i]!.maxFt} ft a ±{rule.halfWidthNm} NM): mínimo sugerido {terrainLow[i]} ft
                       </span>
                     )}
                     {levelWarn[i] && (
                       <span className="w-full font-sans text-warn" title="Tabla de niveles de crucero, AIP Chile ENR 1.7-3">
-                        {plannedAlt} ft no va con {fmt3(legs[i]!.magCourse)}°M ({vfr ? "VFR" : "IFR"}): usa {[levelWarn[i]!.below, levelWarn[i]!.above].filter((x) => x != null).join(" o ")} ft
+                        {legAlt[i]} ft no va con {fmt3(legs[i]!.magCourse)}°M ({vfr ? "VFR" : "IFR"}): usa {[levelWarn[i]!.below, levelWarn[i]!.above].filter((x) => x != null).join(" o ")} ft
                       </span>
                     )}
                   </div>
@@ -212,19 +218,26 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           <ProcButtons />
           <AirwayPicker />
           <WindPanel wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null}
-            terrain={terrainMax ? { maxFt: terrainMax.t.maxFt, leg: `${route[terrainMax.i - 1].ident ?? route[terrainMax.i - 1].name}–${route[terrainMax.i].ident ?? route[terrainMax.i].name}`, complete: terrain.every((t, i) => i === 0 || t?.complete), vfr } : null} />
-          {route.length > 1 && <FlightPlanPanel route={route} vfr={vfr} eetHours={windTime ?? total / tas} departInH={wind.hour} />}
-          <RouteZonesList vfr={vfr} />
+            perLeg={perLeg} onClearLegs={() => route.forEach((w) => { if (w.legAltFt) updateWaypoint(w.id, { legAltFt: undefined }); })}
+            terrain={terrainMax ? {
+              maxFt: terrainMax.t.maxFt, leg: `${route[terrainMax.i - 1].ident ?? route[terrainMax.i - 1].name}–${route[terrainMax.i].ident ?? route[terrainMax.i].name}`,
+              complete: terrain.every((t, i) => i === 0 || t?.complete), vfr, alt: legAlt[terrainMax.i],
+              // Si ese tramo tiene altitud propia, el botón «Usar» cambia ese tramo; si no, la de crucero.
+              use: route[terrainMax.i].legAltFt ? (ft) => updateWaypoint(route[terrainMax.i].id, { legAltFt: ft }) : (ft) => updateSettings({ plannedAltFt: ft }),
+            } : null} />
+          {route.length > 1 && <FlightPlanPanel route={route} legAlt={legAlt} vfr={vfr} eetHours={windTime ?? total / tas} departInH={wind.hour} />}
+          <RouteZonesList vfr={vfr} legAlt={legAlt} />
           <RouteFuelList route={route} />
           <div className="grid grid-cols-2 gap-2">
             {route.length > 1 && settings.mode === "sim" && (
               <Button className="col-span-2" onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
             )}
-            <Button onClick={() => replaceRoute([...route].reverse())}>Invertir ruta</Button>
+            <Button onClick={() => replaceRoute(reverseRoute(route))}>Invertir ruta</Button>
             <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
           </div>
           <p className="text-xs text-muted">
-            {magnetic ? "Rumbos magnéticos (°M, declinación WMM2025)" : "Rumbos verdaderos (°T)"}{wind.data ? ", con el viento pronosticado" : ", sin viento"}. Al navegar, al llegar a 1 nm de un punto pasa al siguiente.
+            {magnetic ? "Rumbos magnéticos (°M, declinación WMM2025)" : "Rumbos verdaderos (°T)"}{wind.data ? ", con el viento pronosticado" : ", sin viento"}.
+            {" "}ALT de cada tramo: vacío = altitud de crucero ({plannedAlt} ft). Al navegar, al llegar a 1 nm de un punto pasa al siguiente.
           </p>
         </>
       )}
@@ -360,21 +373,21 @@ type WindState = {
   load: () => void;
 };
 
-/** Viento pronosticado en el punto medio de cada tramo, a la altitud planificada. Se pide solo al tocar el botón. */
-function useRouteWinds(route: { lat: number; lon: number; id: string }[], altFt: number): WindState {
+/** Viento pronosticado en el punto medio de cada tramo, a la altitud de ese tramo. Se pide solo al tocar el botón. */
+function useRouteWinds(route: { lat: number; lon: number; id: string }[], legAlt: number[]): WindState {
   const [data, setData] = useState<WindsResponse | null>(null);
   const [forKey, setForKey] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hour, setHour] = useState(0);
-  const key = `${route.map((w) => w.id).join(",")}|${altFt}|${hour}`;
+  const key = `${route.map((w) => w.id).join(",")}|${legAlt.join(",")}|${hour}`;
   const load = async () => {
     if (route.length < 2) return;
     setLoading(true);
     setError(null);
     try {
-      const points = route.slice(1).map((w, i) => ({ lat: (route[i].lat + w.lat) / 2, lon: (route[i].lon + w.lon) / 2 }));
-      const r = await fetch("/api/winds", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points, altFt, hour }) });
+      const points = route.slice(1).map((w, i) => ({ lat: (route[i].lat + w.lat) / 2, lon: (route[i].lon + w.lon) / 2, altFt: legAlt[i + 1] }));
+      const r = await fetch("/api/winds", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points, altFt: legAlt[0], hour }) });
       const j = (await r.json()) as WindsResponse;
       if (!r.ok || j.error) throw new Error(j.error ?? String(r.status));
       setData(j);
@@ -408,9 +421,10 @@ function useRouteTerrain(route: Waypoint[], vfr: boolean): (LegTerrain | null)[]
   return state.key === key ? state.legs : [];
 }
 
-type TerrainSummary = { maxFt: number; leg: string; complete: boolean; vfr: boolean };
+type TerrainSummary = { maxFt: number; leg: string; complete: boolean; vfr: boolean; alt: number; use: (ft: number) => void };
 
-function TerrainBox({ t, alt, magTrack, onUse }: { t: TerrainSummary; alt: number; magTrack: number | null; onUse: (ft: number) => void }) {
+function TerrainBox({ t, magTrack }: { t: TerrainSummary; magTrack: number | null }) {
+  const alt = t.alt, onUse = t.use;
   const rule = terrainRule(t.vfr);
   const min = minSafeAlt(t.maxFt, rule.marginFt);
   // Primer nivel de crucero de la tabla que además libra el terreno.
@@ -441,7 +455,9 @@ function TerrainBox({ t, alt, magTrack, onUse }: { t: TerrainSummary; alt: numbe
   );
 }
 
-function WindPanel({ wind, magnetic, cruise, terrain }: { wind: WindState; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null; terrain: TerrainSummary | null }) {
+function WindPanel({ wind, magnetic, cruise, terrain, perLeg, onClearLegs }: {
+  wind: WindState; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null; terrain: TerrainSummary | null; perLeg: boolean; onClearLegs: () => void;
+}) {
   const { settings, updateSettings } = useNav();
   const alt = settings.plannedAltFt || 4500;
   const opt = cruise ? cruiseOptions(alt, cruise.magTrack, cruise.vfr) : null;
@@ -449,7 +465,7 @@ function WindPanel({ wind, magnetic, cruise, terrain }: { wind: WindState; magne
   return (
     <section className="rounded-xl bg-surface-2 p-3">
       <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Altitud y viento en ruta</h3>
-      {terrain && <TerrainBox t={terrain} alt={alt} magTrack={cruise?.magTrack ?? null} onUse={(ft) => updateSettings({ plannedAltFt: ft })} />}
+      {terrain && <TerrainBox t={terrain} magTrack={cruise?.magTrack ?? null} />}
       {cruise && opt && (
         <div className={`mb-2 rounded-lg px-2.5 py-2 text-xs ${opt.ok ? "bg-good/10 text-text" : "bg-warn/15 text-text"}`}>
           <p>
@@ -469,7 +485,7 @@ function WindPanel({ wind, magnetic, cruise, terrain }: { wind: WindState; magne
       )}
       <div className="mb-2 grid grid-cols-2 gap-2">
         <label className="rounded-lg bg-surface px-2 py-1.5">
-          <span className="block text-[10px] tracking-wider text-muted uppercase">Altitud (ft)</span>
+          <span className="block text-[10px] tracking-wider text-muted uppercase">Altitud de crucero (ft)</span>
           <input type="number" min={500} max={25000} step={500} value={settings.plannedAltFt || 4500}
             onChange={(e) => updateSettings({ plannedAltFt: Math.max(0, Number(e.target.value) || 0) })}
             className="w-full bg-transparent font-mono font-semibold outline-none" />
@@ -481,13 +497,17 @@ function WindPanel({ wind, magnetic, cruise, terrain }: { wind: WindState; magne
           </select>
         </label>
       </div>
+      <p className="mb-2 text-[11px] text-muted">
+        {perLeg ? "Algunos tramos tienen su propia altitud (ALT en la lista); los demás van a la de crucero." : "Para volar un tramo a otra altitud, escríbela en su casilla ALT de la lista."}
+        {perLeg && <button onClick={onClearLegs} className="ml-1 font-semibold text-accent">Usar {alt} ft en todos</button>}
+      </p>
       <Button onClick={wind.load} disabled={wind.loading} className="w-full">
         {wind.loading ? "Consultando pronóstico…" : wind.data ? "Actualizar viento" : "Calcular con viento pronosticado"}
       </Button>
       {wind.error && <p className="mt-2 text-xs text-warn">{wind.error}</p>}
       {wind.data && (
         <p className="mt-2 text-[11px] text-muted">
-          Viento a {settings.plannedAltFt} ft{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
+          Viento {perLeg ? "a la altitud de cada tramo" : `a ${alt} ft`}{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
           Fuente: {wind.data.source}.
         </p>
       )}
@@ -496,10 +516,27 @@ function WindPanel({ wind, magnetic, cruise, terrain }: { wind: WindState; magne
 }
 
 /** Zonas de las capas KML que cruza la ruta o el Direct-To. */
-function RouteZonesList({ vfr }: { vfr: boolean }) {
+function RouteZonesList({ vfr, legAlt }: { vfr: boolean; legAlt: number[] }) {
   const all = useRouteZones();
-  const { settings, updateSettings } = useNav();
-  const alt = settings.plannedAltFt || 4500;
+  const { route, settings, updateSettings } = useNav();
+  const { overlays } = useOverlays();
+  // Altitudes con que la ruta cruza cada zona: las de los tramos que la tocan.
+  const altKey = legAlt.join(",");
+  const zoneAlts = useMemo(() => {
+    const m = new Map<string, number[]>();
+    if (new Set(legAlt.slice(1)).size < 2) return m;
+    for (let i = 1; i < route.length; i++) {
+      for (const z of zonesOnPath(overlays, [route[i - 1], route[i]], settings.hiddenLayers)) {
+        const k = `${z.overlayId}:${z.props.name}:${z.props.folder}`;
+        const l = m.get(k) ?? [];
+        if (!l.includes(legAlt[i])) l.push(legAlt[i]);
+        m.set(k, l);
+      }
+    }
+    return m;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [overlays, route, settings.hiddenLayers, altKey]);
+  const fallback = legAlt[0] ?? (settings.plannedAltFt || 4500);
   // Una zona dibujada en varias partes (MultiGeometry) se lista una sola vez.
   const zones = all.filter((z, i) => all.findIndex((y) => y.overlayId === z.overlayId && y.props.name === z.props.name && y.props.folder === z.props.folder) === i);
   return (
@@ -526,13 +563,16 @@ function RouteZonesList({ vfr }: { vfr: boolean }) {
                   if (!l) return z.props.desc && z.props.desc !== z.props.name && (
                     <span className="block truncate text-xs text-muted">{z.props.desc.split("\n").join(" · ")}</span>
                   );
-                  const inside = altInside(l, alt, vfr);
+                  const alts = zoneAlts.get(`${z.overlayId}:${z.props.name}:${z.props.folder}`) ?? [fallback];
                   return (
                     <>
                       <span className="block text-xs">
                         <span className="font-mono">{l.upper} / {l.lower}</span>
-                        {inside === true && <span className="ml-1.5 font-semibold text-bad">· {alt} ft queda dentro</span>}
-                        {inside === false && <span className="ml-1.5 text-good">· {alt} ft queda fuera</span>}
+                        {alts.map((alt) => {
+                          const inside = altInside(l, alt, vfr);
+                          return inside === true ? <span key={alt} className="ml-1.5 font-semibold text-bad">· {alt} ft queda dentro</span>
+                            : inside === false ? <span key={alt} className="ml-1.5 text-good">· {alt} ft queda fuera</span> : null;
+                        })}
                       </span>
                       {l.rest.length > 0 && <span className="line-clamp-2 block text-xs text-muted">{l.rest.join(" ")}</span>}
                     </>
@@ -544,6 +584,27 @@ function RouteZonesList({ vfr }: { vfr: boolean }) {
         </ul>
       )}
     </section>
+  );
+}
+
+/** Altitud propia de un tramo. Vacía = altitud de crucero. Se aplica al salir de la casilla o con Enter. */
+function LegAltInput({ value, cruise, onChange }: { value?: number; cruise: number; onChange: (ft: number | undefined) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft == null) return;
+    const n = Math.round(Number(draft));
+    setDraft(null);
+    onChange(draft.trim() && Number.isFinite(n) && n >= 500 && n <= 30000 && n !== cruise ? n : undefined);
+  };
+  return (
+    <label className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${value ? "bg-accent/15 text-accent" : "bg-surface-2"}`} title="Altitud de este tramo (vacía = altitud de crucero)">
+      <span className="font-sans text-[10px] font-semibold">ALT</span>
+      <input type="number" inputMode="numeric" min={500} max={30000} step={500} placeholder={String(cruise)}
+        value={draft ?? (value ? String(value) : "")}
+        onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        className="w-14 bg-transparent font-mono text-xs font-semibold outline-none placeholder:text-muted" aria-label="Altitud del tramo (ft)" />
+      {value ? <button onClick={() => onChange(undefined)} className="text-muted" aria-label="Volver a la altitud de crucero">×</button> : null}
+    </label>
   );
 }
 

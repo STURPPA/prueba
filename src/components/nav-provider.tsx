@@ -28,6 +28,8 @@ export type Waypoint = LatLon & {
   note?: string;
   /** Procedimiento del AIP del que viene el punto. */
   proc?: "SID" | "STAR" | "IAC" | "AWY";
+  /** Altitud (ft) del tramo que llega a este punto; sin valor, se usa la altitud de crucero. */
+  legAltFt?: number;
 };
 
 export type TrackPoint = [lon: number, lat: number, altFt: number | null, time: number];
@@ -121,6 +123,8 @@ type NavState = {
   clearRoute: () => void;
   activateRoute: (fromIndex?: number) => void;
   replaceRoute: (wps: Omit<Waypoint, "id">[]) => void;
+  /** Cambia datos de un punto de la ruta sin cambiar su id (p. ej. la altitud de su tramo). */
+  updateWaypoint: (id: string, patch: Partial<Omit<Waypoint, "id">>) => void;
   startRecording: () => void;
   stopRecording: () => Promise<void>;
   deleteFlight: (id: string) => void;
@@ -325,6 +329,15 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setRoute(wps.map((w) => ({ ...w, id: uid() })));
   }, []);
 
+  const updateWaypoint = useCallback((id: string, patch: Partial<Omit<Waypoint, "id">>) => {
+    setRoute((r) => r.map((w) => {
+      if (w.id !== id) return w;
+      const next = { ...w, ...patch };
+      for (const k of Object.keys(patch) as (keyof typeof patch)[]) if (patch[k] === undefined) delete next[k];
+      return next;
+    }));
+  }, []);
+
   /** Navegar la ruta: el objetivo pasa a ser un punto de la ruta (mismo id). */
   const activateRoute = useCallback(
     (fromIndex = 0) => {
@@ -427,7 +440,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   const value: NavState = {
     hydrated, setMode, fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
-    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute,
+    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute, updateWaypoint,
     startRecording, stopRecording, deleteFlight, updateSettings,
   };
 
