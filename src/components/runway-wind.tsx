@@ -3,6 +3,7 @@
 import type { Airport } from "@/lib/airports";
 import { fmt3 } from "@/lib/geo";
 import { parseMetarWind, rankRunways, runwayEnds } from "@/lib/runway-wind";
+import { decodeMetar } from "@/lib/metar";
 import { useNav } from "./nav-provider";
 
 const r = (x: number) => Math.round(Math.abs(x));
@@ -89,6 +90,27 @@ export function BestRunwayLine({ a, metarRaw }: { a: Airport | undefined; metarR
   return (
     <p className={`mt-1 truncate text-[11px] ${over ? "font-semibold text-warn" : "text-muted"}`} title="Cabecera mejor alineada con el viento del METAR">
       RWY {end.id} · {c.head >= 0 ? "↑" : "↓"}{r(c.head)} · {c.side === "izq" ? "←" : c.side === "der" ? "→" : ""}{r(peak)} kt
+    </p>
+  );
+}
+
+/**
+ * AIP Chile ENR 1.2, punto 2: sin autorización del control, no se despega ni aterriza VFR en un
+ * aeródromo dentro de una CTR (ni se entra a su ATZ o circuito) con techo bajo 1500 ft o
+ * visibilidad bajo 5 km. Solo avisa cuando el METAR no lo cumple.
+ */
+export function CtrVfrMinima({ a, metarRaw }: { a: Airport; metarRaw: string | null | undefined }) {
+  if (!metarRaw) return null;
+  const towered = a.freqs.some((f) => /TWR/i.test(f.type));
+  const m = decodeMetar(metarRaw);
+  const lowCeil = m.ceilingFt != null && m.ceilingFt < 1500;
+  const lowVis = m.visM != null && m.visM < 5000;
+  if (!lowCeil && !lowVis) return null;
+  return (
+    <p className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs">
+      <span className="font-semibold text-warn">Bajo mínimos VFR de CTR: </span>
+      {[lowCeil && `techo ${m.ceilingFt} ft (mín. 1500)`, lowVis && `visibilidad ${m.vis} (mín. 5 km)`].filter(Boolean).join(" y ")}.
+      {" "}{towered ? "Este aeródromo tiene torre: " : "Si está dentro de una CTR, "}para despegar, aterrizar o entrar al circuito en VFR se necesita autorización del control (AIP Chile ENR 1.2, punto 2).
     </p>
   );
 }

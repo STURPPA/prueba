@@ -17,6 +17,7 @@ import { chooseAirway, setAirwayLevel, useAirwayState } from "./airway-auto";
 import { IconChart, IconClose, IconCloud, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
 import { CatBadge, flightCatOf, useAero } from "./aero-info";
 import { BestRunwayLine } from "./runway-wind";
+import { DaylightCheck } from "./sun-info";
 import type { Waypoint } from "./nav-provider";
 
 const fmtTime = (hours: number) => {
@@ -133,6 +134,11 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                 className="w-full bg-transparent text-center font-mono font-semibold outline-none" />
             </label>
           </div>
+
+          {route.length > 1 && (
+            <DaylightCheck dep={route[0]} dest={route[route.length - 1]} destName={route[route.length - 1].ident ?? route[route.length - 1].name}
+              hours={windTime ?? total / tas} departInH={wind.hour} />
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <Button variant="route" className="min-h-12 text-base" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onNavigate?.(); }}>

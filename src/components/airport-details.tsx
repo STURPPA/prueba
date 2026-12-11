@@ -10,7 +10,8 @@ import { AipCharts } from "./aip-charts";
 import { AeroInfo, CatBadge, flightCatOf, useAero } from "./aero-info";
 import { AeroCams } from "./aero-cams";
 import { useOverlays } from "./overlays-provider";
-import { RunwayWind } from "./runway-wind";
+import { CtrVfrMinima, RunwayWind } from "./runway-wind";
+import { SunInfo } from "./sun-info";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -64,7 +65,7 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
         ))}
       </div>
       {current === "info" && <InfoTab a={a} />}
-      {current === "clima" && <div className="space-y-3"><AeroInfo icao={a.ident} part="wx" aero={aero} /><RunwayWind a={a} metarRaw={aero.data?.metar?.raw} /></div>}
+      {current === "clima" && <div className="space-y-3"><CtrVfrMinima a={a} metarRaw={aero.data?.metar?.raw} /><AeroInfo icao={a.ident} part="wx" aero={aero} /><RunwayWind a={a} metarRaw={aero.data?.metar?.raw} /></div>}
       {current === "notam" && <AeroInfo icao={a.ident} part="notam" aero={aero} />}
       {current === "cartas" && <AipCharts icao={a.ident} />}
       {current === "camaras" && <AeroCams icao={a.ident} />}
@@ -106,6 +107,7 @@ function InfoTab({ a }: { a: Airport }) {
         <Stat label="Rumbo" value={fix ? `${fmt3(showCourse(bearingDeg(fix, a), fix, settings.magnetic !== false))}${settings.magnetic !== false ? "°M" : "°T"}` : "—"} />
       </div>
       <p className="font-mono text-xs text-muted">{formatCoord(a)} · Declinación {fmtVar(magVar(a))}</p>
+      <SunInfo at={a} />
       {a.runways.length > 0 && (
         <section>
           <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas</h3>
