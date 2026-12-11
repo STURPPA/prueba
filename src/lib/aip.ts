@@ -130,3 +130,28 @@ export function loadAipGeo(): Promise<Record<string, GeoChart[]>> {
     });
   return geoCache;
 }
+
+/** Distancias declaradas por cabecera en metros: [TORA, TODA, ASDA, LDA] (scripts/aip-runways.py). */
+export type AipRunways = Record<string, { src: string; rwy: Record<string, [number, number, number, number]> }>;
+let rwyCache: Promise<AipRunways> | null = null;
+
+export function loadAipRunways(): Promise<AipRunways> {
+  rwyCache ??= fetch("/data/aip-runways.json")
+    .then((r) => {
+      if (!r.ok) throw new Error(`AIP: ${r.status}`);
+      return r.json() as Promise<AipRunways>;
+    })
+    .catch((e) => {
+      rwyCache = null;
+      throw e;
+    });
+  return rwyCache;
+}
+
+/** Busca la cabecera aunque una fuente escriba «7» y la otra «07». */
+export function declaredFor(data: AipRunways[string] | undefined, end: string) {
+  if (!data) return null;
+  const norm = (s: string) => s.replace(/^0/, "");
+  const k = Object.keys(data.rwy).find((x) => norm(x) === norm(end));
+  return k ? data.rwy[k] : null;
+}

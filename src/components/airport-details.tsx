@@ -12,6 +12,8 @@ import { AeroCams } from "./aero-cams";
 import { useOverlays } from "./overlays-provider";
 import { CtrVfrMinima, RunwayWind } from "./runway-wind";
 import { SunInfo } from "./sun-info";
+import { useAipRunways } from "./use-aip-runways";
+import { declaredFor } from "@/lib/aip";
 
 export function AirportTitle({ a }: { a: Airport }) {
   return (
@@ -69,7 +71,7 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
       {current === "notam" && <AeroInfo icao={a.ident} part="notam" aero={aero} />}
       {current === "cartas" && <AipCharts icao={a.ident} />}
       {current === "camaras" && <AeroCams icao={a.ident} />}
-      <p className="mt-4 text-xs text-muted">Datos de OurAirports. Verifica siempre con la publicación oficial (AIP) antes de volar.</p>
+      <p className="mt-4 text-xs text-muted">Datos de OurAirports{chile ? ", la DGAC y el AIP de Chile" : ""}. Verifica siempre con la publicación oficial (AIP) y los NOTAM antes de volar.</p>
     </div>
   );
 }
@@ -78,6 +80,7 @@ function InfoTab({ a }: { a: Airport }) {
   const { fix, settings } = useNav();
   const { airportExtras } = useOverlays();
   const extras = airportExtras[a.ident] ?? [];
+  const declared = useAipRunways(a.ident);
   // Datos de la DGAC (capa «Aeródromos de Chile») que repiten lo de arriba: no se muestran dos veces.
   // Elevación y pistas de la DGAC mandan sobre las de OurAirports cuando calzan.
   const dgac = extras.find((x) => x.props.desc.trim());
@@ -110,16 +113,31 @@ function InfoTab({ a }: { a: Airport }) {
       <SunInfo at={a} />
       {a.runways.length > 0 && (
         <section>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas</h3>
+          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas{declared && <span className="ml-1 normal-case tracking-normal">· distancias declaradas en metros ({declared.src})</span>}</h3>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">
             {a.runways.map((r, i) => (
-              <li key={i} className="flex justify-between px-3 py-2.5">
+              <li key={i} className="px-3 py-2.5">
+                <div className="flex justify-between gap-2">
                 <span className="font-mono font-semibold">{r.name}</span>
                 <span className="text-right text-muted">
                   {dgacDim.has(normRwy(r.name)) ? <>{dgacDim.get(normRwy(r.name))} m <span className="text-[10px] font-semibold text-accent">DGAC</span></>
                     : r.lengthFt ? `${r.lengthFt.toLocaleString("es")} ft · ${Math.round(r.lengthFt * 0.3048)} m` : ""}
                   {r.surface ? ` · ${r.surface}` : ""}
                 </span>
+                </div>
+                {declared && r.name.split("/").some((e) => declaredFor(declared, e)) && (
+                  <table className="mt-1.5 w-full text-right font-mono text-xs">
+                    <thead className="text-[10px] text-muted"><tr><th className="text-left font-normal">RWY</th><th className="font-normal">TORA</th><th className="font-normal">TODA</th><th className="font-normal">ASDA</th><th className="font-normal">LDA</th></tr></thead>
+                    <tbody>
+                      {r.name.split("/").map((e) => {
+                        const d = declaredFor(declared, e);
+                        return d && (
+                          <tr key={e}><td className="text-left font-semibold">{e}</td>{d.map((v, k) => <td key={k} className={k === 3 && v < d[0] ? "text-warn" : ""}>{v}</td>)}</tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
               </li>
             ))}
           </ul>
