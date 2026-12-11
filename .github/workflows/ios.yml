@@ -1,0 +1,79 @@
+# Compila la app de iPad/iPhone (Rumbo.ipa) SIN firmar, para instalarla con Sideloadly o AltStore
+# usando un Apple ID gratis. El resultado queda en Releases → "Rumbo para iPad" → Rumbo.ipa.
+#
+# La app abre la Rumbo publicada en Vercel, así que los cambios de la web NO necesitan recompilar.
+# Solo corre cuando cambia la parte nativa (carpetas ios/ e ios-shell/) o a mano desde Actions,
+# para gastar pocos minutos de macOS.
+name: App iPad (iOS)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios/**"
+      - "ios-shell/**"
+      - "capacitor.config.ts"
+      - ".github/workflows/ios.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Dependencias
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Preparar proyecto iOS
+        run: npx cap sync ios
+
+      - name: Compilar sin firmar
+        run: |
+          xcodebuild -version
+          xcodebuild build \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            | tail -n 60
+          test -d build/Build/Products/Release-iphoneos/App.app
+
+      - name: Empaquetar Rumbo.ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry Rumbo.ipa Payload
+          ls -lh Rumbo.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rumbo-ipa
+          path: Rumbo.ipa
+          retention-days: 30
+
+      - name: Publicar en Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ipad --yes --cleanup-tag || true
+          gh release create ipad Rumbo.ipa \
+            --target "$GITHUB_SHA" \
+            --title "Rumbo para iPad" \
+            --notes "Archivo para instalar Rumbo en el iPad con Sideloadly (compilación ${{ github.run_number }}). Descarga Rumbo.ipa aquí abajo, en Assets."
