@@ -98,6 +98,43 @@ function addAipZones(o) {
   if (!o.folders.includes(RPAS_FOLDER)) o.folders.splice(i + 1, 0, RPAS_FOLDER);
 }
 
+/** CTR clase D y ATZ que faltaban, transcritas del AIP (scripts/aip-ctr.py), con la frecuencia de la torre. */
+function addAipCtr(o) {
+  const { ctr, atz } = JSON.parse(readFileSync("public/data/aip-ctr.json", "utf8"));
+  const freqs = JSON.parse(readFileSync("public/data/aip-freqs.json", "utf8"));
+  const twr = (icao) => {
+    const svc = freqs[icao]?.svc ?? [];
+    const s = svc.find((x) => x.ser === "TWR") ?? svc.find((x) => x.ser === "AFIS") ?? svc[0];
+    return s ? `${s.call || s.label}: ${s.freqs.filter((f) => !f.endsWith("121.500")).join(" / ")} MHz` : null;
+  };
+  const ring = (r) => ({ type: "Polygon", coordinates: [r] });
+  const CTR = "CTR (clase D)";
+  for (const z of ctr) {
+    o.data.features.push({
+      type: "Feature", geometry: ring(z.ring),
+      properties: {
+        name: `CTR ${z.icao} - ${z.name}`, folder: CTR,
+        desc: [`Límite superior: ${z.upper}`, "Límite inferior: GND", "Clase D: para entrar se necesita autorización de la torre.", twr(z.icao), "Fuente: AIP Chile (ENR 4.1 y AD 2.17)."].filter(Boolean).join("\n"),
+        stroke: "#4f8cff", strokeWidth: 2, fill: "#4f8cff", fillOpacity: 0.07, color: "#4f8cff",
+      },
+    });
+  }
+  const atzStyle = o.data.features.find((f) => f.properties.folder === "ATZ").properties;
+  const have = new Set(o.data.features.filter((f) => f.properties.folder === "ATZ").map((f) => f.properties.name.split(" ").pop()));
+  for (const z of atz) {
+    if (have.has(z.icao)) continue;
+    o.data.features.push({
+      type: "Feature", geometry: ring(z.ring),
+      properties: {
+        name: `ATZ ${z.icao}`, folder: "ATZ",
+        desc: [`Límite superior: ${z.upper}`, "Límite inferior: GND", twr(z.icao), "Fuente: AIP Chile (ENR 4.1 y AD 2.17)."].filter(Boolean).join("\n"),
+        stroke: atzStyle.stroke, strokeWidth: atzStyle.strokeWidth, fill: atzStyle.fill, fillOpacity: atzStyle.fillOpacity, color: atzStyle.color,
+      },
+    });
+  }
+  if (!o.folders.includes(CTR)) o.folders.splice(o.folders.indexOf("ATZ"), 0, CTR);
+}
+
 for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
   const bytes = new Uint8Array(readFileSync(`scripts/capas/${src}.kmz`));
   const o = parseKmlFile(bytes, `${src}.kmz`);
@@ -143,6 +180,7 @@ for (const [src, out] of [["aerodromos-chile", "aerodromos-chile"]]) {
   // ATZ El Bosque: 188,8 MHz es una errata; la TWR de SCBQ es 118.8 MHz (AIP ENR 2.1).
   for (const f of o.data.features) if (f.properties.folder === "ATZ") f.properties.desc = f.properties.desc.replace("188,8 MHz", "118,8 MHz");
   addAipZones(o);
+  addAipCtr(o);
   o.data.features.forEach((f, i) => (f.properties.fid = i));
   writeFileSync(`public/data/capas/${out}.json`, JSON.stringify(o));
   console.log(out, o.data.features.length, "elementos", o.folders);
