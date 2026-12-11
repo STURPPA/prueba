@@ -43,9 +43,9 @@ export function RunwayWind({ a, metarRaw }: { a: Airport; metarRaw: string | nul
               const over = peakCross > max;
               return (
                 <li key={end.id} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 ${i === 0 && !tail ? "bg-good/10 ring-1 ring-good/40" : "bg-surface"}`}>
-                  <span className="w-12 shrink-0">
+                  <span className="w-[4.25rem] shrink-0">
                     <span className="block font-mono text-base leading-tight font-bold">{end.id}</span>
-                    {declaredFor(declared, end.id) && <span className="block font-mono text-[10px] leading-tight text-muted" title="TORA / LDA (AIP)">{declaredFor(declared, end.id)![0]}/{declaredFor(declared, end.id)![3]} m</span>}
+                    {declaredFor(declared, end.id) && <span className="block font-mono text-[10px] leading-tight whitespace-nowrap text-muted" title="TORA / LDA en metros (AIP)">{declaredFor(declared, end.id)![0]}/{declaredFor(declared, end.id)![3]}</span>}
                   </span>
                   <span className="min-w-0 flex-1 text-xs leading-snug">
                     {wind.dir == null ? (
@@ -73,7 +73,7 @@ export function RunwayWind({ a, metarRaw }: { a: Airport; metarRaw: string | nul
           )}
           <p className="mt-2 text-[11px] text-muted">
             Viento del METAR {wind.dir != null ? `${fmt3(wind.dir)}° verdadero` : "variable"} {wind.kt} kt{wind.gust ? ` ráfagas ${wind.gust}` : ""}{wind.range ? `, variando ${fmt3(wind.range[0])}°–${fmt3(wind.range[1])}°` : ""}.
-            {" "}{declared && "Bajo cada cabecera: TORA/LDA del AIP. "}La pista en uso la asigna la torre o el AFIS; esto es una ayuda para prepararte.
+            {" "}{declared && "Bajo cada cabecera: TORA/LDA en metros (AIP). "}La pista en uso la asigna la torre o el AFIS; esto es una ayuda para prepararte.
           </p>
         </>
       )}

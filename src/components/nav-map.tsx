@@ -127,6 +127,18 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       const d = data.current;
       if (!d.fix && d.route.length > 1) fitPoints(map, d.route, true);
     });
+    // MapLibre vuelve a desplegarla cuando cambian las fuentes (relieve, estilo sin conexión) y en el
+    // celular tapaba los botones de abajo: se pliega sola salvo que la persona toque la «i».
+    const attrib = container.current?.querySelector(".maplibregl-ctrl-attrib");
+    let userTap = 0;
+    attrib?.addEventListener("click", () => { userTap = Date.now(); });
+    if (attrib) {
+      const obs = new MutationObserver(() => {
+        if (attrib.classList.contains("maplibregl-compact-show") && Date.now() - userTap > 1000) attrib.classList.remove("maplibregl-compact-show");
+      });
+      obs.observe(attrib, { attributes: true, attributeFilter: ["class"] });
+      map.once("remove", () => obs.disconnect());
+    }
     map.once("load", () => container.current?.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"));
 
     map.on("style.load", () => {
