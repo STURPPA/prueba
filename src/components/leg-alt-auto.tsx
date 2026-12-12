@@ -17,7 +17,8 @@ import { airwayLimit, loadAirwayLimits } from "@/lib/airways";
  * - Fuera de aerovía: el primer nivel de crucero de la tabla del AIP (ENR 1.7-3, según la derrota magnética,
  *   VFR o IFR) que libra el terreno con el margen del AIP, y que respeta la altitud mínima del último
  *   punto de la SID y del primero de la llegada.
- * - Dentro de SID, STAR e IAC: la del perfil armado con las restricciones de la carta.
+ * - Dentro de SID, STAR e IAC: la altitud publicada del fijo de salida del tramo (y al menos la del
+ *   fijo de llegada); sin restricciones, la del perfil del procedimiento.
  * La altitud puesta a mano en la casilla ALT siempre manda.
  */
 export function LegAltAuto() {
@@ -106,7 +107,22 @@ export function LegAltAuto() {
         cruiseFt: cruise, cruiseAt: pointCruise(withAuto, cruise),
         elevOf: (p) => (p.ident && !p.proc ? elev?.get(p.ident) ?? null : null),
       });
-      route.forEach((_, i) => { if (isProcLeg(route, i)) auto[i] = Math.round((prof[i - 1] + prof[i]) / 200) * 100; });
+      route.forEach((w, i) => {
+        if (!isProcLeg(route, i)) return;
+        // Se mantiene la altitud publicada del fijo de salida hasta pasarlo (y nunca bajo la del fijo
+        // de llegada): con «10000 FT+» en ARUNI y «5000 FT+» en IE593, el tramo ARUNI→IE593 va a 10000.
+        const a = parseRestriction(route[i - 1].note), b = parseRestriction(w.note);
+        const mins = [a?.min, b?.min].filter((x): x is number => x != null);
+        if (mins.length) {
+          let v = Math.max(...mins);
+          // «A o por debajo» en el fijo de salida limita el tramo.
+          if (a?.max != null && a.max >= (b?.min ?? 0)) v = Math.min(v, a.max);
+          auto[i] = v;
+          return;
+        }
+        // Sin restricciones: el perfil del procedimiento, redondeado a los 500 ft superiores.
+        auto[i] = Math.ceil(Math.max(prof[i - 1], prof[i]) / 500) * 500;
+      });
     }
     route.forEach((w, i) => { if (w.autoAltFt !== auto[i]) updateWaypoint(w.id, { autoAltFt: auto[i] }); });
   }, [hydrated, on, route, terrain, geoKey, vfr, elev, awyLim, settings.plannedAltFt, updateWaypoint]);
