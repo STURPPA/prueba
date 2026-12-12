@@ -50,7 +50,8 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint, onSelectFeature, glide },
   ref,
 ) {
-  const { fix, target, route, recording, settings } = useNav();
+  const { fix, target, route, recording, settings, replay, status } = useNav();
+  const replayPts = replay?.points ?? null;
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
   const markerRef = useRef<Marker | null>(null);
@@ -64,7 +65,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const routeZones = useRouteZones();
   const zoneFilter = settings.zoneMode === "todas" ? null : routeZones;
   const overlayState = useRef({ overlays, hidden: settings.hiddenLayers, zones: zoneFilter, merged: mergedFids });
-  const data = useRef<OverlayData>({ fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d, elevOf: () => null });
+  const data = useRef<OverlayData>({ fix, target, route, recording, replay: replayPts, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d, elevOf: () => null });
   const aipGeo = useRef<GeoJSON.FeatureCollection | null>(null);
   const chartOv = useChartOverlay();
   const chartState = useRef({ charts: chartOv.active, opacity: chartOv.opacity });
@@ -296,13 +297,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
 
   // Actualizar capas propias cuando cambian los datos.
   useEffect(() => {
-    data.current = { ...data.current, fix, target, route, recording, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d };
+    data.current = { ...data.current, fix, target, route, recording, replay: replayPts, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d };
     const map = mapRef.current;
     if (map?.getSource("route")) {
       refreshOverlays(map, data.current, null);
       if (previewRef.current) showPreview(map, previewRef.current);
     }
-  }, [fix, target, route, recording, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
+  }, [fix, target, route, recording, replayPts, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
 
   // Vista previa de SID/STAR/IAC: solo el procedimiento, encuadrado sobre el aeródromo.
   useEffect(() => {
@@ -376,6 +377,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
     if (map?.getSource("dem")) apply3d(map, settings.terrain3d, true);
   }, [settings.terrain3d]);
 
+  const replaying = status === "replay";
   // Avión y modo seguimiento.
   useEffect(() => {
     const map = mapRef.current, marker = markerRef.current;
@@ -388,11 +390,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
         center: [fix.lon, fix.lat],
         bearing: trackUp && fix.trk != null ? fix.trk : map.getBearing(),
         pitch: settings.terrain3d ? map.getPitch() : 0,
-        duration: 800,
+        // En la repetición la posición cambia 5 veces por segundo: se sigue sin frenar entre una y otra.
+        duration: replaying ? 200 : 800,
+        ...(replaying ? { easing: (x: number) => x } : {}),
         essential: true,
       });
     }
-  }, [fix, follow, trackUp, settings.terrain3d]);
+  }, [fix, follow, trackUp, settings.terrain3d, replaying]);
 
   // Al volver a norte arriba sin seguimiento, enderezar el mapa.
   useEffect(() => {
@@ -467,6 +471,7 @@ function addOverlays(map: MLMap, satellite: boolean) {
   map.addSource("route-pts", { type: "geojson", data: empty });
   map.addSource("direct", { type: "geojson", data: empty });
   map.addSource("track", { type: "geojson", data: empty });
+  map.addSource("replay-full", { type: "geojson", data: empty });
   map.addSource("aip-pts", { type: "geojson", data: empty });
   map.addSource("proc-prev", { type: "geojson", data: empty });
   map.addSource("proc-prev-pts", { type: "geojson", data: empty });
@@ -480,6 +485,12 @@ function addOverlays(map: MLMap, satellite: boolean) {
     layout: { "line-join": "round" },
   });
 
+  // Vuelo que se está repitiendo: completo y tenue; lo ya recorrido va encima en verde.
+  map.addLayer({
+    id: "replay-full-line", type: "line", source: "replay-full",
+    paint: { "line-color": "#ffffff", "line-width": 3, "line-opacity": 0.45, "line-dasharray": [1.5, 1.5] },
+    layout: { "line-cap": "round", "line-join": "round" },
+  });
   map.addLayer({
     id: "track-line", type: "line", source: "track",
     paint: { "line-color": "#3ddc84", "line-width": 3, "line-opacity": 0.8 },
@@ -729,10 +740,12 @@ function syncKmlLayers(map: MLMap, overlays: Overlay[], hidden: string[], zones:
 }
 
 type OverlayData = {
-  fix: LatLon | null;
+  fix: (LatLon & { time?: number }) | null;
   target: LatLon | null;
   route: RoutePt[];
   recording: [number, number, number | null, number][] | null;
+  /** Traza del vuelo que se está repitiendo. */
+  replay: [number, number, number | null, number][] | null;
   showAirstrips: boolean;
   showAipPoints: boolean;
   cruiseFt: number;
@@ -770,7 +783,17 @@ function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCo
   });
   syncRoute3d(map, d.route, profile, d.show3d);
   set("direct", line(d.fix && d.target ? greatCircle(d.fix, d.target) : []));
-  set("track", line((d.recording ?? []).map((p) => [p[0], p[1]])));
+  if (d.replay && d.fix) {
+    const t = d.fix.time ?? 0;
+    const flown: [number, number][] = [];
+    for (const p of d.replay) { if (p[3] > t) break; flown.push([p[0], p[1]]); }
+    flown.push([d.fix.lon, d.fix.lat]);
+    set("track", line(flown));
+    set("replay-full", line(d.replay.map((p) => [p[0], p[1]])));
+  } else {
+    set("track", line((d.recording ?? []).map((p) => [p[0], p[1]])));
+    set("replay-full", line([]));
+  }
 
   const vis = d.showAirstrips ? "visible" : "none";
   for (const id of ["apt-circle-S", "apt-label-S", "apt-circle-W", "apt-label-W"]) {

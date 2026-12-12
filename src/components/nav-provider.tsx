@@ -3,11 +3,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_KT, M_TO_FT, type LatLon } from "@/lib/geo";
 import { loadJSON, saveJSON } from "@/lib/storage";
-import { flightStats } from "@/lib/flight-stats";
+import { cleanTrack, flightStats } from "@/lib/flight-stats";
+import { sampleAt, skipGap } from "@/lib/replay";
 import { nativeTrack, type NativePoint } from "@/lib/native-track";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
-export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait";
+export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait" | "replay";
 
 export type Fix = LatLon & {
   altFt: number | null;
@@ -44,6 +45,20 @@ export type Flight = {
   maxAltFt: number | null;
   maxGsKt: number | null;
   points: TrackPoint[];
+};
+
+/** Repetición de un vuelo grabado sobre el mapa. */
+export type Replay = {
+  flightId: string;
+  /** Traza limpia (sin saltos del GPS) que se reproduce. */
+  points: TrackPoint[];
+  start: number;
+  end: number;
+  /** Hora del vuelo que se está mostrando. */
+  t: number;
+  playing: boolean;
+  /** Veces más rápido que el vuelo real. */
+  speed: number;
 };
 
 export type MapStyleId = "oscuro" | "claro" | "topo" | "satelite";
@@ -132,6 +147,12 @@ type NavState = {
   startRecording: () => void;
   stopRecording: () => Promise<void>;
   deleteFlight: (id: string) => void;
+  /** Vuelo grabado que se está repitiendo en el mapa (la posición sale de él, no del GPS). */
+  replay: Replay | null;
+  startReplay: (flightId: string) => void;
+  stopReplay: () => void;
+  /** Cambia hora, pausa o velocidad de la repetición. */
+  updateReplay: (patch: Partial<Pick<Replay, "t" | "playing" | "speed">>) => void;
   updateSettings: (patch: Partial<Settings>) => void;
 };
 
@@ -156,6 +177,8 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   const [recordingStart, setRecordingStart] = useState<number | null>(null);
   const [flights, setFlights] = useState<Flight[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [replay, setReplay] = useState<Replay | null>(null);
+  const replaying = !!replay;
   const lastFix = useRef<Fix | null>(null);
   const nativeOn = useRef(false);
 
@@ -226,7 +249,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   // GPS real del navegador.
   useEffect(() => {
-    if (!hydrated || settings.demo || settings.sim) return;
+    if (!hydrated || settings.demo || settings.sim || replaying) return;
     if (!("geolocation" in navigator)) {
       setStatus("error"); // eslint-disable-line react-hooks/set-state-in-effect
       return;
@@ -251,11 +274,11 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
       { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
     );
     return () => navigator.geolocation.clearWatch(id);
-  }, [hydrated, settings.demo, settings.sim, acceptFix]);
+  }, [hydrated, settings.demo, settings.sim, replaying, acceptFix]);
 
   // Microsoft Flight Simulator: datos del puente por WebSocket, con reconexión.
   useEffect(() => {
-    if (!hydrated || !settings.sim) return;
+    if (!hydrated || !settings.sim || replaying) return;
     setStatus("simwait"); // eslint-disable-line react-hooks/set-state-in-effect
     let ws: WebSocket | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -281,13 +304,13 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     };
     connect();
     return () => { closed = true; clearTimeout(retry); clearTimeout(stale); ws?.close(); };
-  }, [hydrated, settings.sim, settings.simUrl, acceptFix]);
+  }, [hydrated, settings.sim, settings.simUrl, replaying, acceptFix]);
 
   // Modo demo: un avión simulado a 105 kt que vira hacia el objetivo activo.
   const targetRef = useRef(target);
   useEffect(() => { targetRef.current = target; }, [target]);
   useEffect(() => {
-    if (!hydrated || !settings.demo || settings.sim) return;
+    if (!hydrated || !settings.demo || settings.sim || replaying) return;
     setStatus("demo"); // eslint-disable-line react-hooks/set-state-in-effect
     const start = lastFix.current ?? DEFAULT_POSITION;
     let pos: LatLon = { lat: start.lat, lon: start.lon };
@@ -307,7 +330,58 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
       acceptFix({ ...pos, altFt: alt, gsKt: gs, trk, accuracyM: 5, time: Date.now() });
     }, tick);
     return () => clearInterval(t);
-  }, [hydrated, settings.demo, settings.sim, acceptFix]);
+  }, [hydrated, settings.demo, settings.sim, replaying, acceptFix]);
+
+  // Repetición de un vuelo grabado: avanza la hora y pone el avión donde estaba en ese momento.
+  const playing = !!replay?.playing, speed = replay?.speed ?? 1;
+  useEffect(() => {
+    if (!playing) return;
+    // Se avanza según el tiempo real transcurrido: el intervalo puede atrasarse si el mapa está ocupado.
+    let last = performance.now();
+    const t = setInterval(() => {
+      const now = performance.now(), dt = Math.min(now - last, 1000);
+      last = now;
+      setReplay((r) => {
+        if (!r || !r.playing) return r;
+        const next = skipGap(r.points, r.t + dt * r.speed);
+        return next >= r.end ? { ...r, t: r.end, playing: false } : { ...r, t: next };
+      });
+    }, 200);
+    return () => clearInterval(t);
+  }, [playing, speed]);
+  const replayPts = replay?.points, replayT = replay?.t;
+  useEffect(() => {
+    if (!replayPts || replayT == null) return;
+    const s = sampleAt(replayPts, replayT);
+    /* eslint-disable react-hooks/set-state-in-effect -- la posición sale de la repetición */
+    setFix({ lon: s.lon, lat: s.lat, altFt: s.altFt, gsKt: s.gsKt, trk: s.trk, accuracyM: null, time: replayT });
+    setStatus("replay");
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [replayPts, replayT]);
+
+  const startReplay = useCallback((flightId: string) => {
+    const f = flights.find((x) => x.id === flightId);
+    if (!f) return;
+    const points = cleanTrack(f.points);
+    if (points.length < 2) return;
+    const start = points[0][3], end = points[points.length - 1][3];
+    setReplay({ flightId, points, start, end, t: start, playing: true, speed: 10 });
+  }, [flights]);
+  const stopReplay = useCallback(() => {
+    setReplay(null);
+    // Vuelve la última posición real mientras el GPS (o el demo) responde.
+    setFix(lastFix.current);
+  }, []);
+  const updateReplay = useCallback((patch: Partial<Pick<Replay, "t" | "playing" | "speed">>) => {
+    setReplay((r) => {
+      if (!r) return r;
+      const next = { ...r, ...patch };
+      next.t = Math.min(r.end, Math.max(r.start, next.t));
+      // Play al final: parte de nuevo desde el inicio.
+      if (patch.playing && !("t" in patch) && r.t >= r.end) next.t = r.start;
+      return next;
+    });
+  }, []);
 
   const directTo = useCallback((wp: Omit<Waypoint, "id"> | null) => {
     setTarget(wp ? { ...wp, id: uid() } : null);
@@ -394,6 +468,8 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   }, [recordingStart, settings.sim, settings.demo]);
 
   const startRecording = useCallback(() => {
+    // Grabar necesita el GPS de verdad: se cierra la repetición si estaba abierta.
+    setReplay(null);
     setRecordingStart(Date.now());
     const f = lastFix.current;
     setRecording(f ? [[round5(f.lon), round5(f.lat), f.altFt == null ? null : Math.round(f.altFt), Date.now()]] : []);
@@ -423,7 +499,10 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setRecordingStart(null);
   }, [recording, recordingStart]);
 
-  const deleteFlight = useCallback((id: string) => setFlights((f) => f.filter((x) => x.id !== id)), []);
+  const deleteFlight = useCallback((id: string) => {
+    setFlights((f) => f.filter((x) => x.id !== id));
+    setReplay((r) => (r?.flightId === id ? null : r));
+  }, []);
   const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);
   const setMode = useCallback((mode: AppMode) => {
     setSettings((s) => ({ ...s, mode, sim: mode === "sim", demo: mode === "sim" ? false : s.demo }));
@@ -437,15 +516,16 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   // Secuenciado automático: al llegar a menos de 1 NM de un punto de la ruta, pasa al siguiente.
   useEffect(() => {
-    if (!toTarget || !target || toTarget.distNm > 1) return;
+    // Durante la repetición la ruta guardada no se toca.
+    if (replaying || !toTarget || !target || toTarget.distNm > 1) return;
     const i = route.findIndex((w) => w.id === target.id);
     if (i >= 0 && i < route.length - 1) setTarget(route[i + 1]); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [toTarget, target, route]);
+  }, [toTarget, target, route, replaying]);
 
   const value: NavState = {
     hydrated, setMode, fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
     directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute, updateWaypoint,
-    startRecording, stopRecording, deleteFlight, updateSettings,
+    startRecording, stopRecording, deleteFlight, replay, startReplay, stopReplay, updateReplay, updateSettings,
   };
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;

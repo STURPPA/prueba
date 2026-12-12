@@ -15,6 +15,7 @@ const STATUS: Record<GpsStatus, { label: string; color: string }> = {
   demo: { label: "Demo", color: "bg-accent" },
   sim: { label: "MSFS", color: "bg-good" },
   simwait: { label: "Esperando MSFS", color: "bg-warn animate-pulse" },
+  replay: { label: "Repetición", color: "bg-accent" },
 };
 
 function Cell({ label, value, unit, accent }: { label: string; value: string; unit?: string; accent?: boolean }) {
@@ -39,7 +40,7 @@ export function InstrumentBar() {
     const t = setInterval(() => setNow(Date.now()), 2000);
     return () => clearInterval(t);
   }, []);
-  const stale = !!fix && now > 0 && now - fix.time > 10000;
+  const stale = status !== "replay" && !!fix && now > 0 && now - fix.time > 10000;
   return (
     <div className="pt-safe pointer-events-auto bg-bg/90 backdrop-blur border-b border-line">
       <div className="flex items-stretch divide-x divide-line">

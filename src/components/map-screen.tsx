@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NavMapHandle } from "./nav-map";
 import { InstrumentBar } from "./instrument-bar";
+import { ReplayBar } from "./replay-bar";
 import { ChartOverlayChip } from "./chart-overlay-controls";
 import { useNav } from "./nav-provider";
 import { Button, Sheet } from "./sheet";
@@ -53,6 +54,12 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const glideMap = useMemo(() => glideGeo(glide), [glide]);
   // Mientras se mira la vista previa de una SID/STAR/IAC, el mapa no sigue al avión y el panel de ruta del celular se esconde.
   const previewing = !!useProcPreview();
+
+  // Al empezar a repetir un vuelo, el mapa sigue al avión de la repetición.
+  const replayId = nav.replay?.flightId;
+  useEffect(() => {
+    if (replayId) setFollow(true); // eslint-disable-line react-hooks/set-state-in-effect
+  }, [replayId]);
 
   // Ruta recibida por enlace o código QR (/?ruta=...).
   useEffect(() => {
@@ -185,6 +192,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
           </div>
         </div>
 
+        {nav.replay ? <ReplayBar /> : (
         <div className="pointer-events-auto grid grid-cols-4 gap-2 px-3 pb-3 md:mx-auto md:w-full md:max-w-[560px] md:grid-cols-3">
           <Action label="Direct-To" onClick={() => setPanel({ kind: "direct" })} highlight={!!nav.target}><IconDirect /></Action>
           <Action label="Cercanos" onClick={() => setPanel({ kind: "nearest" })}><IconNearest /></Action>
@@ -195,6 +203,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
             <Action label="Grabar" onClick={startRecording}><IconRecord /></Action>
           )}
         </div>
+        )}
       </div>
 
       {panel?.kind === "airport" && (

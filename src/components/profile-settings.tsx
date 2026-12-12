@@ -66,7 +66,7 @@ export function ProfileSettings() {
         </label>
         <div className="flex items-center justify-between px-4 py-3 text-sm">
           <span>Estado del GPS</span>
-          <span className="text-muted">{({ off: "Apagado", searching: "Buscando", ok: "Activo", denied: "Sin permiso", error: "No disponible", demo: "Simulado", sim: "Flight Simulator", simwait: "Esperando el simulador" } as const)[status]}</span>
+          <span className="text-muted">{({ off: "Apagado", searching: "Buscando", ok: "Activo", denied: "Sin permiso", error: "No disponible", demo: "Simulado", sim: "Flight Simulator", simwait: "Esperando el simulador", replay: "Repitiendo un vuelo grabado" } as const)[status]}</span>
         </div>
       </section>
       </>}
