@@ -62,6 +62,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
   // Cada tramo puede tener su propia altitud; sin ella vuela a la de crucero.
   const legAlt = legAlts(route, plannedAlt);
   const perLeg = route.some((w, i) => i > 0 && !!w.legAltFt);
+  const varied = new Set(legAlt.slice(1)).size > 1;
   const vfr = !route.some((w) => w.proc === "SID" || w.proc === "STAR" || w.proc === "IAC");
   const isProc = (w?: Waypoint) => w?.proc === "SID" || w?.proc === "STAR" || w?.proc === "IAC";
   const levelWarn = legs.map((l, i) => {
@@ -72,7 +73,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
     return o.ok ? null : o;
   });
   // Con un solo tramo a la altitud de crucero el aviso ya está en «Altitud y viento»: no repetirlo en la lista.
-  if (legs.filter(Boolean).length < 2 && !perLeg) levelWarn.fill(null);
+  if (legs.filter(Boolean).length < 2 && !perLeg && settings.autoAlt === false) levelWarn.fill(null);
   const total = legs.reduce((s, l) => s + (l?.dist ?? 0), 0);
   const terrain = useRouteTerrain(route, vfr);
   const rule = terrainRule(vfr);
@@ -81,6 +82,8 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
     const t = terrain[i];
     if (!l || !t || (isProc(route[i - 1]) && isProc(route[i]))) return null;
     const min = minSafeAlt(t.maxFt, rule.marginFt);
+    // En aerovía, la altitud automática ya sale de su MEA publicada: el modelo de terreno no la corrige.
+    if (!route[i].legAltFt && route[i].autoAltFt && (route[i].proc === "AWY" || route[i - 1].proc === "AWY")) return null;
     return legAlt[i] < min ? min : null;
   });
   const terrainMax = terrain.reduce<{ t: LegTerrain; i: number } | null>((m, t, i) => (t && (!m || t.maxFt > m.t.maxFt) ? { t, i } : m), null);
@@ -176,7 +179,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                     <span>↓ {show(legs[i]!.course, route[i - 1])}{unit}</span>
                     <span>{legs[i]!.dist.toFixed(1)} nm</span>
                     <span>{fmtTime(legs[i]!.dist / (windLegs[i]?.gs ?? tas))}</span>
-                    <LegAltInput value={w.legAltFt} cruise={plannedAlt} onChange={(ft) => updateWaypoint(w.id, { legAltFt: ft })} />
+                    <LegAltInput value={w.legAltFt} auto={w.autoAltFt ?? plannedAlt} isAuto={w.autoAltFt != null} onChange={(ft) => updateWaypoint(w.id, { legAltFt: ft })} />
                     {windLegs[i] && (
                       <span className="w-full text-accent" title="Viento, rumbo a mantener y velocidad sobre tierra">
                         {fmt3(windLegs[i]!.w.dir)}°/{windLegs[i]!.w.kt} kt
@@ -218,7 +221,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           <ProcButtons />
           <AirwayPicker />
           <WindPanel wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null}
-            perLeg={perLeg} onClearLegs={() => route.forEach((w) => { if (w.legAltFt) updateWaypoint(w.id, { legAltFt: undefined }); })}
+            perLeg={perLeg} varied={varied} onClearLegs={() => route.forEach((w) => { if (w.legAltFt) updateWaypoint(w.id, { legAltFt: undefined }); })}
             terrain={terrainMax ? {
               maxFt: terrainMax.t.maxFt, leg: `${route[terrainMax.i - 1].ident ?? route[terrainMax.i - 1].name}–${route[terrainMax.i].ident ?? route[terrainMax.i].name}`,
               complete: terrain.every((t, i) => i === 0 || t?.complete), vfr, alt: legAlt[terrainMax.i],
@@ -237,7 +240,9 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           </div>
           <p className="text-xs text-muted">
             {magnetic ? "Rumbos magnéticos (°M, declinación WMM2025)" : "Rumbos verdaderos (°T)"}{wind.data ? ", con el viento pronosticado" : ", sin viento"}.
-            {" "}ALT de cada tramo: vacío = altitud de crucero ({plannedAlt} ft). Al navegar, al llegar a 1 nm de un punto pasa al siguiente.
+            {settings.autoAlt !== false
+              ? " AUTO = altitud calculada para cada tramo; escribe otra en la casilla para fijarla a mano."
+              : ` ALT de cada tramo: vacío = altitud de crucero (${plannedAlt} ft).`} Al navegar, al llegar a 1 nm de un punto pasa al siguiente.
           </p>
         </>
       )}
@@ -455,18 +460,20 @@ function TerrainBox({ t, magTrack }: { t: TerrainSummary; magTrack: number | nul
   );
 }
 
-function WindPanel({ wind, magnetic, cruise, terrain, perLeg, onClearLegs }: {
-  wind: WindState; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null; terrain: TerrainSummary | null; perLeg: boolean; onClearLegs: () => void;
+function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLegs }: {
+  wind: WindState; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null; terrain: TerrainSummary | null; perLeg: boolean; varied: boolean; onClearLegs: () => void;
 }) {
   const { settings, updateSettings } = useNav();
   const alt = settings.plannedAltFt || 4500;
+  // Con altitud automática, los avisos generales sobran: cada tramo ya libra el terreno y va a su nivel.
+  const auto = settings.autoAlt !== false;
   const opt = cruise ? cruiseOptions(alt, cruise.magTrack, cruise.vfr) : null;
   const odd = cruise ? cruiseParity(cruise.magTrack) === "impar" : false;
   return (
     <section className="rounded-xl bg-surface-2 p-3">
       <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Altitud y viento en ruta</h3>
-      {terrain && <TerrainBox t={terrain} magTrack={cruise?.magTrack ?? null} />}
-      {cruise && opt && (
+      {terrain && !auto && <TerrainBox t={terrain} magTrack={cruise?.magTrack ?? null} />}
+      {cruise && opt && !auto && (
         <div className={`mb-2 rounded-lg px-2.5 py-2 text-xs ${opt.ok ? "bg-good/10 text-text" : "bg-warn/15 text-text"}`}>
           <p>
             <span className="font-semibold">Nivel de crucero:</span> derrota {fmt3(cruise.magTrack)}°M → {cruise.vfr ? "VFR" : "IFR"} en miles {odd ? "impares" : "pares"}{cruise.vfr ? " + 500" : ""}
@@ -485,7 +492,7 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, onClearLegs }: {
       )}
       <div className="mb-2 grid grid-cols-2 gap-2">
         <label className="rounded-lg bg-surface px-2 py-1.5">
-          <span className="block text-[10px] tracking-wider text-muted uppercase">Altitud de crucero (ft)</span>
+          <span className="block text-[10px] tracking-wider text-muted uppercase">{auto ? "Crucero sin relieve (ft)" : "Altitud de crucero (ft)"}</span>
           <input type="number" min={500} max={25000} step={500} value={settings.plannedAltFt || 4500}
             onChange={(e) => updateSettings({ plannedAltFt: Math.max(0, Number(e.target.value) || 0) })}
             className="w-full bg-transparent font-mono font-semibold outline-none" />
@@ -497,17 +504,30 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, onClearLegs }: {
           </select>
         </label>
       </div>
-      <p className="mb-2 text-[11px] text-muted">
-        {perLeg ? "Algunos tramos tienen su propia altitud (ALT en la lista); los demás van a la de crucero." : "Para volar un tramo a otra altitud, escríbela en su casilla ALT de la lista."}
-        {perLeg && <button onClick={onClearLegs} className="ml-1 font-semibold text-accent">Usar {alt} ft en todos</button>}
-      </p>
+      <label className="mb-2 flex items-start gap-2 rounded-lg bg-surface px-2.5 py-2 text-xs">
+        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={settings.autoAlt !== false} onChange={(e) => updateSettings({ autoAlt: e.target.checked })} />
+        <span>
+          <span className="font-semibold">Altitud automática por tramo</span>
+          <span className="block text-[11px] text-muted">
+            Cada tramo va al primer nivel de la tabla (ENR 1.7-3, según su rumbo, {cruise?.vfr === false ? "IFR" : "VFR"}) que libra el terreno con margen
+            ({cruise?.vfr === false ? "2000 ft a ±5 NM" : "1000 ft a ±2 NM"}) y respeta las altitudes mínimas de la SID y la llegada. En aerovía, entre la MEA y el techo publicados (ENR 3). Dentro de SID, STAR e IAC usa las altitudes de la carta.
+            La altitud de crucero solo se usa si falta el relieve{settings.autoAlt === false ? " (apagada: todos los tramos van a la de crucero)" : ""}.
+          </span>
+        </span>
+      </label>
+      {perLeg && (
+        <p className="mb-2 text-[11px] text-muted">
+          Hay tramos con altitud puesta a mano.
+          <button onClick={onClearLegs} className="ml-1 font-semibold text-accent">{settings.autoAlt !== false ? "Volver todos a automática" : `Usar ${alt} ft en todos`}</button>
+        </p>
+      )}
       <Button onClick={wind.load} disabled={wind.loading} className="w-full">
         {wind.loading ? "Consultando pronóstico…" : wind.data ? "Actualizar viento" : "Calcular con viento pronosticado"}
       </Button>
       {wind.error && <p className="mt-2 text-xs text-warn">{wind.error}</p>}
       {wind.data && (
         <p className="mt-2 text-[11px] text-muted">
-          Viento {perLeg ? "a la altitud de cada tramo" : `a ${alt} ft`}{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
+          Viento {varied ? "a la altitud de cada tramo" : `a ${alt} ft`}{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
           Fuente: {wind.data.source}.
         </p>
       )}
@@ -588,7 +608,8 @@ function RouteZonesList({ vfr, legAlt }: { vfr: boolean; legAlt: number[] }) {
 }
 
 /** Altitud propia de un tramo. Vacía = altitud de crucero. Se aplica al salir de la casilla o con Enter. */
-function LegAltInput({ value, cruise, onChange }: { value?: number; cruise: number; onChange: (ft: number | undefined) => void }) {
+function LegAltInput({ value, auto, isAuto, onChange }: { value?: number; auto: number; isAuto: boolean; onChange: (ft: number | undefined) => void }) {
+  const cruise = auto;
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft == null) return;
@@ -597,12 +618,13 @@ function LegAltInput({ value, cruise, onChange }: { value?: number; cruise: numb
     onChange(draft.trim() && Number.isFinite(n) && n >= 500 && n <= 30000 && n !== cruise ? n : undefined);
   };
   return (
-    <label className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${value ? "bg-accent/15 text-accent" : "bg-surface-2"}`} title="Altitud de este tramo (vacía = altitud de crucero)">
-      <span className="font-sans text-[10px] font-semibold">ALT</span>
+    <label className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${value ? "bg-accent/15 text-accent" : "bg-surface-2"}`}
+      title={value ? "Altitud puesta a mano (× para volver a la automática)" : isAuto ? "Altitud automática: terreno, rumbo y procedimientos. Escribe otra para cambiarla." : "Altitud de crucero. Escribe otra para este tramo."}>
+      <span className="font-sans text-[10px] font-semibold">{value ? "ALT" : isAuto ? "AUTO" : "ALT"}</span>
       <input type="number" inputMode="numeric" min={500} max={30000} step={500} placeholder={String(cruise)}
         value={draft ?? (value ? String(value) : "")}
         onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-        className="w-14 bg-transparent font-mono text-xs font-semibold outline-none placeholder:text-muted" aria-label="Altitud del tramo (ft)" />
+        className={`w-14 bg-transparent font-mono text-xs font-semibold outline-none ${isAuto ? "placeholder:text-text" : "placeholder:text-muted"}`} aria-label="Altitud del tramo (ft)" />
       {value ? <button onClick={() => onChange(undefined)} className="text-muted" aria-label="Volver a la altitud de crucero">×</button> : null}
     </label>
   );

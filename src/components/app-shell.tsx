@@ -6,6 +6,7 @@ import { TabBar } from "./tab-bar";
 import { ProcedurePrompt } from "./proc-picker";
 import { Welcome } from "./welcome";
 import { AirwayAuto } from "./airway-auto";
+import { LegAltAuto } from "./leg-alt-auto";
 
 /** El mapa vive en el layout para no recrearse al cambiar de pestaña. */
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -20,6 +21,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <ProcedurePrompt />
       <Welcome />
       <AirwayAuto />
+      <LegAltAuto />
     </div>
   );
 }
