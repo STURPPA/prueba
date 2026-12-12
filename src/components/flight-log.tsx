@@ -2,6 +2,7 @@
 
 import { useNav, type Flight } from "./nav-provider";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { nativeTrack } from "@/lib/native-track";
 import { Button } from "./sheet";
 import { cleanTrack, flightStats, phaseLabel, TAXI_MAX_KT } from "@/lib/flight-stats";
@@ -61,7 +62,7 @@ async function shareFlight(f: Flight): Promise<string | null> {
   return null;
 }
 
-function FlightCard({ f, onDelete }: { f: Flight; onDelete: () => void }) {
+function FlightCard({ f, onDelete, onReplay }: { f: Flight; onDelete: () => void; onReplay?: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   // Se recalcula desde la traza, sin los saltos del GPS (arregla también vuelos ya guardados).
   const s = flightStats(f.points);
@@ -87,7 +88,8 @@ function FlightCard({ f, onDelete }: { f: Flight; onDelete: () => void }) {
         {s.airMs === 0 && <> · Sin vuelo (nunca pasó de {TAXI_MAX_KT} kt)</>}
       </p>
       <div className="mt-3 flex gap-2">
-        <Button variant="route" className="flex-1 py-2" onClick={async () => setMsg(await shareFlight(f))}>Compartir vuelo</Button>
+        <Button className="flex-1 border border-accent/50 py-2 text-accent" disabled={!onReplay || s.points.length < 2} onClick={onReplay}>▶ Repetir en el mapa</Button>
+        <Button variant="route" className="flex-1 py-2" onClick={async () => setMsg(await shareFlight(f))}>Compartir</Button>
         <Button variant="danger" className="py-2" onClick={onDelete}>Borrar</Button>
       </div>
       {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
@@ -96,7 +98,8 @@ function FlightCard({ f, onDelete }: { f: Flight; onDelete: () => void }) {
 }
 
 export function FlightLog() {
-  const { fix, flights, recording, recordingStart, startRecording, stopRecording, deleteFlight } = useNav();
+  const { fix, flights, recording, recordingStart, startRecording, stopRecording, deleteFlight, startReplay } = useNav();
+  const router = useRouter();
   const [native, setNative] = useState(false);
   useEffect(() => setNative(nativeTrack.available()), []); // eslint-disable-line react-hooks/set-state-in-effect
   const totalMs = flights.reduce((s, f) => s + (f.end - f.start), 0);
@@ -128,8 +131,13 @@ export function FlightLog() {
       )}
 
       <ul className="space-y-2">
-        {flights.map((f) => <FlightCard key={f.id} f={f} onDelete={() => deleteFlight(f.id)} />)}
+        {flights.map((f) => (
+          <FlightCard key={f.id} f={f} onDelete={() => deleteFlight(f.id)}
+            // Mientras se graba, la posición tiene que seguir saliendo del GPS.
+            onReplay={recording ? undefined : () => { startReplay(f.id); router.push("/"); }} />
+        ))}
       </ul>
+      {recording && flights.length > 0 && <p className="text-center text-xs text-muted">Para repetir un vuelo en el mapa, primero detén la grabación.</p>}
       {flights.length === 0 && !recording && <p className="text-center text-sm text-muted">Aún no hay vuelos grabados.</p>}
     </div>
   );
