@@ -1,12 +1,12 @@
 /**
  * Filtro de posiciones del GPS del celular: quita los saltos sin atrasar el avión en el mapa.
+ * Lo primero es que el avión se mueva al ritmo del GPS; quitar saltos va después.
  *
- * 1. Descarta lecturas malas: muy imprecisas (antenas o Wi-Fi) o que implican una velocidad imposible
- *    respecto de la última buena. Si varias seguidas "saltan" al mismo lugar, se aceptan (la mala era la
- *    anterior, o el avión de verdad está ahí).
- * 2. Suaviza con un filtro de Kalman simple: predice dónde debería estar el avión con su velocidad y rumbo,
- *    y mezcla esa predicción con la lectura según su precisión. Con buena señal (±5 m) manda la lectura
- *    y casi no hay retraso; con señal mala (±30 m) manda la predicción y el avión no salta.
+ * 1. Descarta lecturas malas: muy imprecisas (antenas o Wi-Fi) o que se alejan de donde el avión pudo
+ *    estar. Nunca por más de MAX_HOLD_MS: pasado ese tiempo la lectura siguiente se acepta tal cual, para
+ *    que el avión no quede congelado. Dos seguidas en el mismo lugar también se aceptan.
+ * 2. Con buena precisión (hasta GOOD_ACCURACY_M) se usa la lectura tal cual, sin retraso. Solo las
+ *    lecturas imprecisas se mezclan un poco con la predicción (velocidad y rumbo anteriores).
  * 3. El rumbo con poca velocidad (carreteo, detenido) es ruido: se mantiene el anterior.
  */
 import { bearingDeg, destination, distanceNm, type LatLon } from "./geo";
@@ -32,7 +32,13 @@ const MIN_TRK_KT = 5;
 /** Desvío mínimo que se tolera antes de considerar una lectura un salto (m). */
 const GATE_MIN_M = 50;
 /** Lecturas rechazadas seguidas que coinciden entre sí: se acepta el salto. */
-const JUMP_CONFIRM = 3;
+const JUMP_CONFIRM = 2;
+/** Más que esto sin aceptar una lectura, se acepta la siguiente aunque parezca salto (ms). */
+const MAX_HOLD_MS = 3000;
+/** Con esta precisión o mejor, la lectura se usa tal cual. */
+const GOOD_ACCURACY_M = 20;
+/** Con lecturas imprecisas, peso mínimo de la lectura frente a la predicción. */
+const MIN_GAIN = 0.6;
 
 export type FilterState = {
   last: RawFix | null;
@@ -60,8 +66,10 @@ export function filterFix(st: FilterState, next: RawFix): RawFix | null {
   const dt = (next.time - prev.time) / 1000;
   if (dt <= 0) return null; // repetida
 
+  // Hace rato que no se acepta nada: mejor mostrar esta que dejar el avión congelado.
+  if (next.time - prev.time > MAX_HOLD_MS) return reset({ ...next });
   // Imprecisa justo después de una buena: es un salto por antenas o Wi-Fi.
-  if (next.accuracyM != null && next.accuracyM > BAD_ACCURACY_M && (prev.accuracyM ?? 0) <= BAD_ACCURACY_M && dt < 30) return null;
+  if (next.accuracyM != null && next.accuracyM > BAD_ACCURACY_M && (prev.accuracyM ?? 0) <= BAD_ACCURACY_M) return null;
 
   // Predicción con la velocidad y rumbo anteriores.
   const moving = prev.gsKt != null && prev.trk != null && prev.gsKt >= MIN_TRK_KT;
@@ -91,7 +99,7 @@ export function filterFix(st: FilterState, next: RawFix): RawFix | null {
   st.rejected = [];
 
   const measVar = acc(next) ** 2;
-  const k = predVar / (predVar + measVar);
+  const k = acc(next) <= GOOD_ACCURACY_M ? 1 : Math.max(MIN_GAIN, predVar / (predVar + measVar));
   // Mezcla: punto entre la predicción y la lectura, a la fracción k de la distancia.
   const gap = distanceNm(pred, next);
   const pos = gap > 0 ? destination(pred, bearingDeg(pred, next), gap * k) : { lat: next.lat, lon: next.lon };
