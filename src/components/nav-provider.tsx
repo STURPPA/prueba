@@ -21,6 +21,8 @@ export type Fix = LatLon & {
   /** Solo con Flight Simulator: velocidad vertical y velocidad indicada. */
   vsFpm?: number;
   iasKt?: number;
+  /** Posición estimada con la última velocidad y rumbo, mientras el GPS no entrega una nueva. */
+  estimated?: boolean;
 };
 
 export type Waypoint = LatLon & {
@@ -303,10 +305,20 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     const check = setInterval(() => {
       if (!denied && document.visibilityState === "visible" && Date.now() - lastSeen > GPS_RESTART_MS) start();
     }, 5000);
+    // Dentro del avión el GPS del celular llega a tirones (techo, parabrisas, pocos satélites). Entre una
+    // posición y otra, el avión sigue avanzando en el mapa con su última velocidad y rumbo, hasta DR_MAX_MS.
+    const dr = setInterval(() => {
+      const f = lastFix.current;
+      if (!f || f.gsKt == null || f.trk == null || f.gsKt < DR_MIN_KT) return;
+      const age = Date.now() - f.time;
+      if (age < DR_AFTER_MS || age > DR_MAX_MS) return;
+      setFix({ ...f, ...destination(f, f.trk, (f.gsKt * age) / 3600000), estimated: true });
+    }, 500);
     const onVisible = () => { if (document.visibilityState === "visible" && !denied) start(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearInterval(check);
+      clearInterval(dr);
       document.removeEventListener("visibilitychange", onVisible);
       if (id != null) navigator.geolocation.clearWatch(id);
     };
@@ -590,6 +602,10 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
 /** Sin posiciones durante este tiempo, se vuelve a pedir el GPS. */
 const GPS_RESTART_MS = 15000;
+/** Estimación entre posiciones: desde cuándo, hasta cuándo y desde qué velocidad (en tierra no). */
+const DR_AFTER_MS = 1500;
+const DR_MAX_MS = 30000;
+const DR_MIN_KT = 30;
 /** Desde esta antigüedad la posición se muestra como vieja. */
 export const FIX_STALE_MS = 10000;
 

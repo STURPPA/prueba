@@ -49,7 +49,7 @@ export function InstrumentBar() {
       <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-1 text-xs">
         <span className="flex items-center gap-1.5 text-muted">
           <span className={`inline-block size-2 rounded-full ${stale ? "bg-warn animate-pulse" : s.color}`} />
-          {stale ? <span className="font-semibold text-warn">Sin señal · posición de hace {formatAge(age!)}</span> : s.label}
+          {stale ? <span className="font-semibold text-warn">{fix?.estimated ? "Sin señal · estimando desde hace" : "Sin señal · posición de hace"} {formatAge(age!)}</span> : s.label}
           {!stale && fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
           {!stale && fix?.gsKt != null && <span className="font-semibold">· {phaseLabel(fix.gsKt)}</span>}
         </span>
