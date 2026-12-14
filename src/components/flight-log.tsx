@@ -1,11 +1,12 @@
 "use client";
 
 import { useNav, type Flight } from "./nav-provider";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { nativeTrack } from "@/lib/native-track";
 import { Button } from "./sheet";
-import { cleanTrack, flightStats, phaseLabel, TAXI_MAX_KT } from "@/lib/flight-stats";
+import { flightStats, phaseLabel, TAXI_MAX_KT } from "@/lib/flight-stats";
+import { parseGpx, toGpx } from "@/lib/gpx";
 
 const fmtDur = (ms: number) => {
   const m = Math.round(ms / 60000);
@@ -13,14 +14,6 @@ const fmtDur = (ms: number) => {
 };
 
 const hhmm = (t: number) => new Date(t).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" });
-
-function toGpx(f: Flight) {
-  const pts = cleanTrack(f.points)
-    .map(([lon, lat, alt, t]) =>
-      `<trkpt lat="${lat}" lon="${lon}">${alt != null ? `<ele>${(alt / 3.28084).toFixed(1)}</ele>` : ""}<time>${new Date(t).toISOString()}</time></trkpt>`)
-    .join("");
-  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rumbo" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Vuelo ${new Date(f.start).toLocaleString("es")}</name><trkseg>${pts}</trkseg></trk></gpx>`;
-}
 
 const fileName = (f: Flight) => `vuelo-${new Date(f.start).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.gpx`;
 
@@ -97,6 +90,64 @@ function FlightCard({ f, onDelete, onReplay }: { f: Flight; onDelete: () => void
   );
 }
 
+/** Traer a este aparato un vuelo grabado en otro: el archivo GPX que mandaste con «Compartir», o su texto pegado. */
+function ImportGpx() {
+  const { importFlights } = useNav();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const load = (texts: string[]) => {
+    let found = 0, added = 0;
+    const errors: string[] = [];
+    for (const t of texts) {
+      try {
+        const list = parseGpx(t);
+        found += list.length;
+        added += importFlights(list);
+      } catch (e) {
+        errors.push((e as Error).message);
+      }
+    }
+    if (!found) return setMsg({ ok: false, text: errors[0] ?? "No encontré vuelos." });
+    const dup = found - added;
+    setMsg({
+      ok: true,
+      text: added === 0
+        ? (found === 1 ? "Ese vuelo ya estaba en tu bitácora." : "Esos vuelos ya estaban en tu bitácora.")
+        : `${added === 1 ? "Vuelo agregado" : `${added} vuelos agregados`} a la bitácora.${dup ? ` ${dup} ya estaba${dup > 1 ? "n" : ""}.` : ""}`,
+    });
+    setPasting(false);
+    setText("");
+  };
+
+  return (
+    <div className="rounded-xl bg-surface-2 p-4">
+      <p className="mb-3 text-sm text-muted">¿Grabaste el vuelo en otro aparato? Ahí toca «Compartir», mándate el archivo y ábrelo aquí.</p>
+      <div className="flex gap-2">
+        <Button className="flex-1 border border-accent/50 py-2 text-accent" onClick={() => { setMsg(null); fileRef.current?.click(); }}>Importar GPX</Button>
+        <Button className="flex-1 border border-line py-2" onClick={() => { setMsg(null); setPasting((v) => !v); }}>{pasting ? "Cancelar" : "Pegar texto"}</Button>
+      </div>
+      <input ref={fileRef} type="file" multiple accept=".gpx,application/gpx+xml,application/xml,text/xml" className="hidden"
+        onChange={async (e) => {
+          const files = Array.from(e.target.files ?? []);
+          e.target.value = "";
+          if (files.length) load(await Promise.all(files.map((f) => f.text())));
+        }} />
+      {pasting && (
+        <div className="mt-3 space-y-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} autoFocus
+            placeholder="Pega aquí el vuelo que copiaste (empieza con <?xml o <gpx)"
+            className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-xs" />
+          <Button variant="route" className="w-full py-2" disabled={!text.trim()} onClick={() => load([text])}>Agregar a la bitácora</Button>
+        </div>
+      )}
+      {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-good" : "text-bad"}`}>{msg.text}</p>}
+    </div>
+  );
+}
+
 export function FlightLog() {
   const { fix, flights, recording, recordingStart, startRecording, stopRecording, deleteFlight, startReplay } = useNav();
   const router = useRouter();
@@ -120,11 +171,13 @@ export function FlightLog() {
           </>
         ) : (
           <>
-            <p className="mb-3 text-sm text-muted">Graba tu traza GPS durante el vuelo. Se guarda solo en este dispositivo y puedes compartirla en GPX.</p>
+            <p className="mb-3 text-sm text-muted">Graba tu traza GPS durante el vuelo. Se guarda solo en este aparato; para verla en otro, compártela en GPX.</p>
             <Button variant="route" className="w-full" onClick={startRecording}>Empezar a grabar</Button>
           </>
         )}
       </div>
+
+      {!recording && <ImportGpx />}
 
       {flights.length > 0 && (
         <p className="text-sm text-muted">{flights.length} vuelos · {fmtDur(totalMs)} en total</p>
