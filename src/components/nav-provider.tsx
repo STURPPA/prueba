@@ -7,6 +7,7 @@ import { cleanTrack, flightStats } from "@/lib/flight-stats";
 import { sampleAt, skipGap } from "@/lib/replay";
 import { sameFlight } from "@/lib/gpx";
 import { nativeTrack, type NativePoint } from "@/lib/native-track";
+import { filterFix, newFilter } from "@/lib/gps-filter";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait" | "replay";
@@ -20,6 +21,8 @@ export type Fix = LatLon & {
   /** Solo con Flight Simulator: velocidad vertical y velocidad indicada. */
   vsFpm?: number;
   iasKt?: number;
+  /** Posición estimada con la última velocidad y rumbo, mientras el GPS no entrega una nueva. */
+  estimated?: boolean;
 };
 
 export type Waypoint = LatLon & {
@@ -224,12 +227,15 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     saveJSON("rumbo.recording", recording && recordingStart ? { start: recordingStart, points: recording } : null);
   }, [hydrated, recording, recordingStart]);
 
-  const acceptFix = useCallback((next: Fix) => {
+  const gpsFilter = useRef(newFilter());
+  const acceptFix = useCallback((raw: Fix, opts?: { filter?: boolean }) => {
+    // GPS real: se descartan los saltos y se suaviza (ver gps-filter). Simulador y demo ya vienen limpios.
+    const filtered = opts?.filter ? filterFix(gpsFilter.current, raw) : raw;
+    if (!filtered) return;
+    const next: Fix = { ...raw, ...filtered };
     const prev = lastFix.current;
-    // Posición gruesa (por antenas o Wi-Fi, ±100 m o peor) justo después de una buena: es un salto, se ignora.
-    if (next.accuracyM != null && next.accuracyM > BAD_ACCURACY_M && prev && (prev.accuracyM ?? 0) <= BAD_ACCURACY_M && next.time - prev.time < 15000) return;
-    // Si el GPS no entrega velocidad o rumbo, los derivamos del fix anterior.
-    if (prev && (next.gsKt == null || next.trk == null)) {
+    // Si el simulador no entrega velocidad o rumbo, los derivamos del fix anterior.
+    if (!opts?.filter && prev && (next.gsKt == null || next.trk == null)) {
       const dt = (next.time - prev.time) / 3600000;
       const d = distanceNm(prev, next);
       if (dt > 0 && dt < 0.01) {
@@ -250,33 +256,72 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     return () => clearInterval(t);
   }, []);
 
-  // GPS real del navegador.
+  // GPS real del navegador (o de la app de iPad/iPhone). La posición tiene que ser continua:
+  // - un error pasajero (sin señal un momento) no borra la última posición ni pinta "Sin GPS";
+  // - si pasan GPS_RESTART_MS sin posiciones, o al volver a la app, se vuelve a pedir el GPS, porque
+  //   iOS a veces deja el seguimiento muerto sin avisar (pantalla bloqueada, otra app, túnel o hangar).
   useEffect(() => {
     if (!hydrated || settings.demo || settings.sim || replaying) return;
     if (!("geolocation" in navigator)) {
       setStatus("error"); // eslint-disable-line react-hooks/set-state-in-effect
       return;
     }
-    setStatus("searching");
-    const id = navigator.geolocation.watchPosition(
-      (p) => {
-        const c = p.coords;
-        acceptFix({
-          lat: c.latitude,
-          lon: c.longitude,
-          altFt: c.altitude == null ? null : c.altitude * M_TO_FT,
-          // iOS entrega -1 cuando no sabe la velocidad o el rumbo.
-          gsKt: c.speed == null || Number.isNaN(c.speed) || c.speed < 0 ? null : c.speed * MS_TO_KT,
-          trk: c.heading == null || Number.isNaN(c.heading) || c.heading < 0 ? null : c.heading,
-          accuracyM: c.accuracy,
-          time: p.timestamp,
-        });
-        setStatus("ok");
-      },
-      (err) => setStatus(err.code === err.PERMISSION_DENIED ? "denied" : "error"),
-      { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 },
-    );
-    return () => navigator.geolocation.clearWatch(id);
+    setStatus((s) => (lastFix.current && s === "ok" ? s : "searching"));
+    let id: number | null = null;
+    let lastSeen = Date.now();
+    let denied = false;
+    const onPos = (p: GeolocationPosition) => {
+      lastSeen = Date.now();
+      denied = false;
+      const c = p.coords;
+      acceptFix({
+        lat: c.latitude,
+        lon: c.longitude,
+        altFt: c.altitude == null ? null : c.altitude * M_TO_FT,
+        // iOS entrega -1 cuando no sabe la velocidad o el rumbo.
+        gsKt: c.speed == null || Number.isNaN(c.speed) || c.speed < 0 ? null : c.speed * MS_TO_KT,
+        trk: c.heading == null || Number.isNaN(c.heading) || c.heading < 0 ? null : c.heading,
+        accuracyM: c.accuracy,
+        time: p.timestamp,
+      }, { filter: true });
+      setStatus("ok");
+    };
+    const onErr = (err: GeolocationPositionError) => {
+      if (err.code === err.PERMISSION_DENIED) {
+        denied = true;
+        setStatus("denied");
+        return;
+      }
+      // Sin posición por ahora: se mantiene la última (el mapa la marca como vieja) y se sigue intentando.
+      setStatus((s) => (s === "ok" || lastFix.current ? s : "error"));
+    };
+    const start = () => {
+      if (id != null) navigator.geolocation.clearWatch(id);
+      lastSeen = Date.now();
+      // timeout largo: los cortes los maneja el reinicio de abajo, no el navegador.
+      id = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy: true, maximumAge: 0, timeout: 60000 });
+    };
+    start();
+    const check = setInterval(() => {
+      if (!denied && document.visibilityState === "visible" && Date.now() - lastSeen > GPS_RESTART_MS) start();
+    }, 5000);
+    // Dentro del avión el GPS del celular llega a tirones (techo, parabrisas, pocos satélites). Entre una
+    // posición y otra, el avión sigue avanzando en el mapa con su última velocidad y rumbo, hasta DR_MAX_MS.
+    const dr = setInterval(() => {
+      const f = lastFix.current;
+      if (!f || f.gsKt == null || f.trk == null || f.gsKt < DR_MIN_KT) return;
+      const age = Date.now() - f.time;
+      if (age < DR_AFTER_MS || age > DR_MAX_MS) return;
+      setFix({ ...f, ...destination(f, f.trk, (f.gsKt * age) / 3600000), estimated: true });
+    }, 500);
+    const onVisible = () => { if (document.visibilityState === "visible" && !denied) start(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(check);
+      clearInterval(dr);
+      document.removeEventListener("visibilitychange", onVisible);
+      if (id != null) navigator.geolocation.clearWatch(id);
+    };
   }, [hydrated, settings.demo, settings.sim, replaying, acceptFix]);
 
   // Microsoft Flight Simulator: datos del puente por WebSocket, con reconexión.
@@ -427,28 +472,38 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     [route],
   );
 
-  // Mientras se graba, la pantalla no se apaga: con la pantalla bloqueada el iPhone/iPad deja de dar posiciones a la app.
+  // Mientras Rumbo está abierto con GPS o simulador, la pantalla no se apaga: con la pantalla bloqueada
+  // el navegador deja de dar posiciones y al volver el GPS tarda en recuperarse.
+  const keepAwake = hydrated && !replaying && !settings.demo;
   useEffect(() => {
-    if (!recordingStart || !("wakeLock" in navigator)) return;
+    if (!keepAwake || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let alive = true;
+    let asking = false;
     const acquire = async () => {
+      if (!alive || lock || asking || document.visibilityState !== "visible") return;
+      asking = true;
       try {
-        if (document.visibilityState === "visible" && !lock) {
-          lock = await navigator.wakeLock.request("screen");
-          lock.addEventListener("release", () => { lock = null; });
-          if (!alive) lock.release();
-        }
+        const l = await navigator.wakeLock.request("screen");
+        if (!alive) { l.release(); return; }
+        lock = l;
+        l.addEventListener("release", () => { if (lock === l) lock = null; });
       } catch { /* sin permiso o no soportado: seguimos */ }
+      asking = false;
     };
     acquire();
     document.addEventListener("visibilitychange", acquire);
+    // Safari a veces suelta el bloqueo sin avisar o lo niega antes del primer toque: se reintenta.
+    const t = setInterval(acquire, 15000);
+    document.addEventListener("pointerdown", acquire);
     return () => {
       alive = false;
+      clearInterval(t);
       document.removeEventListener("visibilitychange", acquire);
+      document.removeEventListener("pointerdown", acquire);
       lock?.release();
     };
-  }, [recordingStart]);
+  }, [keepAwake]);
 
   // App de iPad/iPhone: grabación nativa, que sigue con la pantalla bloqueada. Los puntos se recogen cada
   // 3 s mientras Rumbo está a la vista y apenas vuelve a estarlo.
@@ -545,8 +600,27 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
 }
 
-/** Peor que esto, la posición no viene del GPS sino de antenas o Wi-Fi. */
-const BAD_ACCURACY_M = 100;
+/** Sin posiciones durante este tiempo, se vuelve a pedir el GPS. */
+const GPS_RESTART_MS = 15000;
+/** Estimación entre posiciones: desde cuándo, hasta cuándo y desde qué velocidad (en tierra no). */
+const DR_AFTER_MS = 1500;
+const DR_MAX_MS = 30000;
+const DR_MIN_KT = 30;
+/** Desde esta antigüedad la posición se muestra como vieja. */
+export const FIX_STALE_MS = 10000;
+
+/** Segundos desde la última posición (se actualiza cada segundo). null si no hay posición o es una repetición. */
+export function useFixAge(): number | null {
+  const { fix, status } = useNav();
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  if (!fix || status === "replay" || now === 0) return null;
+  return Math.max(0, (now - fix.time) / 1000);
+}
+
 /** Precisión mínima para guardar un punto en la traza. */
 const RECORD_ACCURACY_M = 50;
 

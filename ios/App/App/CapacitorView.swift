@@ -22,7 +22,8 @@ class RumboViewController: CAPBridgeViewController {
     }
 
     /// El GPS del navegador dentro de una app vuelve a pedir permiso cada vez que se abre.
-    /// Este reemplazo de navigator.geolocation usa el GPS nativo (plugin Geolocation de Capacitor):
+    /// Este reemplazo de navigator.geolocation usa el GPS nativo (plugin Geolocation de Capacitor para una
+    /// posición suelta, y RumboTrack para el seguimiento continuo):
     /// el permiso se pide una sola vez y el rumbo es la trayectoria (course), no la brújula.
     static let geolocationShim = """
     (function () {
@@ -56,9 +57,11 @@ class RumboViewController: CAPBridgeViewController {
           cap.nativePromise("Geolocation", "getCurrentPosition", opts(o))
             .then(function (p) { ok && ok(pos(p)); }, function (e) { fail && fail(err(e)); });
         },
+        // El seguimiento continuo usa el GPS propio de Rumbo (RumboTrack.watch): configurado para avión,
+        // sin pausas automáticas de iOS y sin tiempo límite que corte el seguimiento si tarda en haber señal.
         watchPosition: function (ok, fail, o) {
           var id = ++seq;
-          ids[id] = cap.nativeCallback("Geolocation", "watchPosition", opts(o), function (p, e) {
+          ids[id] = cap.nativeCallback("RumboTrack", "watch", {}, function (p, e) {
             if (!(id in ids)) return;
             if (e) { fail && fail(err(e)); return; }
             if (p) ok && ok(pos(p));
@@ -68,7 +71,7 @@ class RumboViewController: CAPBridgeViewController {
         clearWatch: function (id) {
           var cb = ids[id];
           delete ids[id];
-          if (cb) cap.nativePromise("Geolocation", "clearWatch", { id: cb }).catch(function () {});
+          if (cb) cap.nativePromise("RumboTrack", "clearWatch", { id: cb }).catch(function () {});
         }
       };
       try { Object.defineProperty(navigator, "geolocation", { value: geo, configurable: true }); } catch (e) {}
@@ -148,10 +151,14 @@ class RumboLoginPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// Grabación de la traza GPS que sigue funcionando con la pantalla bloqueada o con otra app abierta.
-/// Con la app en segundo plano iOS congela la página web, así que los puntos se guardan aquí (en memoria y
-/// en un archivo, por si iOS cierra la app) y la web los recoge con drain() cuando vuelve a estar visible.
-/// Mientras graba, iOS muestra el indicador azul de ubicación en la barra de estado.
+/// GPS nativo de Rumbo, para dos cosas:
+/// - watch/clearWatch: la posición en vivo para el mapa. Reemplaza al plugin Geolocation de Capacitor, que
+///   cortaba el seguimiento para siempre si la primera posición tardaba más de 20 s (por ejemplo dentro de
+///   un hangar) y dejaba que iOS pausara el GPS por su cuenta.
+/// - start/drain/stop: grabación de la traza que sigue funcionando con la pantalla bloqueada o con otra app
+///   abierta. Con la app en segundo plano iOS congela la página web, así que los puntos se guardan aquí (en
+///   memoria y en un archivo, por si iOS cierra la app) y la web los recoge con drain() al volver a verla.
+///   Mientras graba, iOS muestra el indicador azul de ubicación en la barra de estado.
 @objc(RumboTrackPlugin)
 class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     let identifier = "RumboTrackPlugin"
@@ -160,6 +167,8 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "drain", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "watch", returnType: CAPPluginReturnCallback),
+        CAPPluginMethod(name: "clearWatch", returnType: CAPPluginReturnPromise),
     ]
 
     private var manager: CLLocationManager?
@@ -167,6 +176,9 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     /// [lon, lat, altFt o null, tiempo en ms, precisión en m]
     private var points: [[Any]] = []
     private var unsaved = 0
+    /// Solo se tocan en el hilo principal.
+    private var recordingOn = false
+    private var watchers: [String: CAPPluginCall] = [:]
 
     private lazy var fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -182,21 +194,44 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
                 points = saved
             }
         }
+        // Al volver a la app, el GPS se vuelve a pedir por si iOS lo detuvo mientras no estaba a la vista.
+        NotificationCenter.default.addObserver(self, selector: #selector(appDidBecomeActive),
+                                               name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc private func appDidBecomeActive() {
+        DispatchQueue.main.async {
+            guard self.recordingOn || !self.watchers.isEmpty, let m = self.manager else { return }
+            m.startUpdatingLocation()
+        }
+    }
+
+    /// Enciende o apaga el GPS según haga falta para el mapa o para la grabación. Hilo principal.
+    private func refresh() {
+        let need = recordingOn || !watchers.isEmpty
+        if !need {
+            manager?.allowsBackgroundLocationUpdates = false
+            manager?.stopUpdatingLocation()
+            return
+        }
+        let m = manager ?? CLLocationManager()
+        manager = m
+        m.delegate = self
+        m.desiredAccuracy = kCLLocationAccuracyBestForNavigation
+        m.distanceFilter = kCLDistanceFilterNone
+        m.activityType = .airborne
+        m.pausesLocationUpdatesAutomatically = false
+        if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() }
+        // En segundo plano solo sigue si se está grabando (así no queda el indicador azul sin necesidad).
+        m.allowsBackgroundLocationUpdates = recordingOn
+        m.showsBackgroundLocationIndicator = recordingOn
+        m.startUpdatingLocation()
     }
 
     @objc func start(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            let m = self.manager ?? CLLocationManager()
-            self.manager = m
-            m.delegate = self
-            m.desiredAccuracy = kCLLocationAccuracyBestForNavigation
-            m.distanceFilter = kCLDistanceFilterNone
-            m.activityType = .airborne
-            m.pausesLocationUpdatesAutomatically = false
-            if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() }
-            m.allowsBackgroundLocationUpdates = true
-            m.showsBackgroundLocationIndicator = true
-            m.startUpdatingLocation()
+            self.recordingOn = true
+            self.refresh()
             call.resolve()
         }
     }
@@ -207,12 +242,46 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
 
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            if let m = self.manager {
-                m.stopUpdatingLocation()
-                m.allowsBackgroundLocationUpdates = false
-            }
+            self.recordingOn = false
+            self.refresh()
             call.resolve(["points": self.takeAll()])
         }
+    }
+
+    @objc func watch(_ call: CAPPluginCall) {
+        call.keepAlive = true
+        bridge?.saveCall(call)
+        DispatchQueue.main.async {
+            self.watchers[call.callbackId] = call
+            self.refresh()
+            // Entrega de inmediato la última posición conocida si es reciente.
+            if let l = self.manager?.location, l.horizontalAccuracy >= 0, -l.timestamp.timeIntervalSinceNow < 10 {
+                call.resolve(Self.position(l))
+            }
+        }
+    }
+
+    @objc func clearWatch(_ call: CAPPluginCall) {
+        let id = call.getString("id") ?? ""
+        DispatchQueue.main.async {
+            if let c = self.watchers.removeValue(forKey: id) { self.bridge?.releaseCall(c) }
+            self.refresh()
+            call.resolve()
+        }
+    }
+
+    /// Misma forma que entrega el plugin Geolocation de Capacitor (la lee geolocationShim).
+    private static func position(_ l: CLLocation) -> [String: Any] {
+        let coords: [String: Any] = [
+            "latitude": l.coordinate.latitude,
+            "longitude": l.coordinate.longitude,
+            "accuracy": l.horizontalAccuracy,
+            "altitude": l.verticalAccuracy >= 0 ? l.altitude : NSNull(),
+            "altitudeAccuracy": l.verticalAccuracy >= 0 ? l.verticalAccuracy : NSNull(),
+            "speed": l.speed,
+            "course": l.course,
+        ]
+        return ["timestamp": (l.timestamp.timeIntervalSince1970 * 1000).rounded(), "coords": coords]
     }
 
     private func takeAll() -> [[Any]] {
@@ -226,23 +295,45 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        queue.async {
-            for l in locations where l.horizontalAccuracy >= 0 {
-                let alt: Any = l.verticalAccuracy >= 0 ? l.altitude * 3.28084 : NSNull()
-                self.points.append([
-                    l.coordinate.longitude, l.coordinate.latitude, alt,
-                    (l.timestamp.timeIntervalSince1970 * 1000).rounded(), l.horizontalAccuracy,
-                ])
-                self.unsaved += 1
+        let good = locations.filter { $0.horizontalAccuracy >= 0 }
+        if let last = good.last {
+            let data = Self.position(last)
+            DispatchQueue.main.async {
+                for c in self.watchers.values { c.resolve(data) }
             }
-            if self.unsaved >= 30 {
-                self.unsaved = 0
-                if let data = try? JSONSerialization.data(withJSONObject: self.points) {
-                    try? data.write(to: self.fileURL, options: .atomic)
+        }
+        DispatchQueue.main.async {
+            guard self.recordingOn else { return }
+            self.queue.async {
+                for l in good {
+                    let alt: Any = l.verticalAccuracy >= 0 ? l.altitude * 3.28084 : NSNull()
+                    self.points.append([
+                        l.coordinate.longitude, l.coordinate.latitude, alt,
+                        (l.timestamp.timeIntervalSince1970 * 1000).rounded(), l.horizontalAccuracy,
+                    ])
+                    self.unsaved += 1
+                }
+                if self.unsaved >= 30 {
+                    self.unsaved = 0
+                    if let data = try? JSONSerialization.data(withJSONObject: self.points) {
+                        try? data.write(to: self.fileURL, options: .atomic)
+                    }
                 }
             }
         }
     }
 
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let st = manager.authorizationStatus
+        DispatchQueue.main.async {
+            if st == .denied || st == .restricted {
+                for c in self.watchers.values { c.reject("Location permission denied") }
+            } else if st == .authorizedWhenInUse || st == .authorizedAlways {
+                if self.recordingOn || !self.watchers.isEmpty { manager.startUpdatingLocation() }
+            }
+        }
+    }
+
+    // Un error pasajero (sin señal un momento) no detiene el GPS: iOS sigue intentando solo.
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
