@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AeroData } from "@/app/api/aero/[icao]/route";
 import { decodeMetar, formatTaf, type FlightCat } from "@/lib/metar";
 import { loadJSON, saveJSON } from "@/lib/storage";
+import { notamWhen, type NotamWhen } from "@/lib/notam-when";
 
 const CAT_STYLE: Record<FlightCat, string> = {
   VFR: "bg-good/20 text-good",
@@ -19,7 +20,6 @@ const ago = (iso: string | null, now: number) => {
   return m < 1 ? "recién" : m < 60 ? `hace ${m} min` : m < 48 * 60 ? `hace ${Math.floor(m / 60)} h ${m % 60} min` : `hace ${Math.floor(m / 1440)} días`;
 };
 
-const fmtN = (v: string | null) => (!v ? "?" : /^\d{4}-\d\d-\d\dT/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(2, 4)} ${v.slice(11, 16)}Z` : v);
 const fmtUtc = (iso: string | null) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${iso.slice(11, 16)}Z` : "");
 
 export type AeroState = { data: AeroData | null; state: "loading" | "ok" | "offline"; now: number; load: () => void };
@@ -141,7 +141,7 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
               <span className="text-xs font-semibold text-muted">NOTAM</span>
               {data.notams && (
                 <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${data.notams.length ? "bg-warn/20 text-warn" : "bg-good/20 text-good"}`}>
-                  {data.notams.length ? `${data.notams.length} vigentes` : "Ninguno"}
+                  {data.notams.length ? `${data.notams.length} publicados` : "Ninguno"}
                 </span>
               )}
               {data.notams && data.notams.length > 0 && <span className="ml-auto text-xs text-accent">{showNotams ? "Ocultar ▴" : "Ver ▾"}</span>}
@@ -151,10 +151,8 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
               <ul className="mt-2 space-y-2">
                 {data.notams.map((n, i) => (
                   <li key={`${n.id}-${i}`} className="rounded-lg bg-surface p-2">
-                    <div className="mb-1 flex flex-wrap gap-x-2 text-[11px] text-muted">
-                      <span className="font-mono font-semibold text-text">{n.id}</span>
-                      {(n.start || n.end) && <span>{fmtN(n.start)} → {fmtN(n.end)}</span>}
-                    </div>
+                    <div className="mb-1 font-mono text-[11px] font-semibold">{n.id}</div>
+                    {now > 0 && <NotamWhenBox w={notamWhen(n, now)} />}
                     <p className="font-mono text-xs break-words whitespace-pre-wrap">
                       {n.text.split(/(\bCLSD\b|\bCLOSED\b|\bU\/S\b|\bCERRAD[OA]\b)/).map((part, j) =>
                         j % 2 ? <mark key={j} className="rounded bg-bad/25 px-0.5 text-bad">{part}</mark> : part)}
@@ -172,6 +170,34 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
         </div>
       )}
     </section>
+  );
+}
+
+const WHEN_STYLE: Record<NotamWhen["kind"], string> = {
+  hoy: "bg-warn/20 text-warn",
+  manana: "bg-accent/20 text-accent",
+  otro: "bg-surface-3 text-text",
+  vencido: "bg-surface-3 text-muted",
+  "sin-fecha": "bg-surface-3 text-muted",
+};
+
+/** Cuándo aplica el NOTAM: Hoy / Mañana / Otro día, con el horario en hora de Chile y en UTC. */
+function NotamWhenBox({ w }: { w: NotamWhen }) {
+  return (
+    <div className="mb-1.5 rounded-md border border-surface-3 px-2 py-1.5 text-[11px]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${WHEN_STYLE[w.kind]}`}>{w.label}</span>
+        <span className="font-semibold">{w.status}</span>
+      </div>
+      {w.local && (
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+          <dt className="text-muted">Hora Chile</dt><dd className="font-mono">{w.local}</dd>
+          <dt className="text-muted">UTC</dt><dd className="font-mono">{w.utc}</dd>
+          {w.schedule && <><dt className="text-muted">Horario (D)</dt><dd className="font-mono">{w.schedule} UTC</dd></>}
+          {w.periodLocal && <><dt className="text-muted">Vigencia</dt><dd className="font-mono">{w.periodLocal}<br />{w.periodUtc}</dd></>}
+        </dl>
+      )}
+    </div>
   );
 }
 

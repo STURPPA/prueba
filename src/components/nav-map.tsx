@@ -18,6 +18,7 @@ import { routeProfile } from "@/lib/route-profile";
 import { pointCruise } from "@/lib/leg-alt";
 import { useProcPreview, type ProcPreview } from "@/lib/proc-preview";
 import { addRoute3dLayers, resetRoute3d, syncRoute3d } from "./route-3d";
+import { notamWhenText } from "@/lib/notam-when";
 
 export type NavMapHandle = {
   zoomIn: () => void;
@@ -225,11 +226,10 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
           const { site, hit } = found;
           const what = `${cls === "runway" ? "Pista" : "Rodaje"} ${ref}`;
           const state = hit.severity === "closed" ? (hit.partial ? "cerrado en parte" : "cerrado") : "con restricciones";
-          const fmt = (v: string | null) => (v && /^\d{4}-/.test(v) ? `${v.slice(8, 10)}/${v.slice(5, 7)} ${v.slice(11, 16)}Z` : v ?? "?");
           return handlers.current.onSelectFeature({
             props: {
               name: `${what} ${state}`, folder: `NOTAM ${site.icao}`, color: hit.severity === "closed" ? "#ff3b4f" : "#ffb020",
-              desc: `NOTAM ${hit.notam.id} · vigente ${fmt(hit.notam.start)} → ${fmt(hit.notam.end)}\n\n${hit.notam.text}`,
+              desc: `NOTAM ${hit.notam.id}\n${notamWhenText(hit.notam)}\n\n${hit.notam.text}`,
               stroke: "", strokeWidth: 0, fill: "", fillOpacity: 0, fid: -1,
             },
             point: null,

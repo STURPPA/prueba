@@ -6,7 +6,12 @@ import type { NextRequest } from "next/server";
  * (aipchile.dgac.gob.cl, público), y si no responde, la FAA (DINS y NOTAM Search).
  * Se consulta desde el servidor para evitar problemas de CORS y se guarda 5 minutos en la CDN.
  */
-export type AeroNotam = { id: string; text: string; start: string | null; end: string | null };
+/** schedule: horario del campo D (en UTC), si lo trae. endEst: el fin (C) es estimado (EST). */
+export type AeroNotam = { id: string; text: string; start: string | null; end: string | null; schedule?: string | null; endEst?: boolean };
+
+/** Campo D) (horario) de un NOTAM en formato OACI. */
+const fieldD = (s: string | undefined) => s?.match(/\bD\)\s*([\s\S]*?)\s*(?=\bE\))/)?.[1].replace(/\s+/g, " ").trim() || null;
+const isEst = (s: string | undefined) => !!s && /\bC\)\s*\d{10}\s*EST\b|T.rmino validez\s*:?[^\n]*\bEST\b/i.test(s);
 export type AeroData = {
   icao: string;
   fetchedAt: string;
@@ -107,7 +112,7 @@ async function ifisNotams(icao: string, signal: AbortSignal): Promise<AeroNotam[
     const start = dgacDate(chunk.match(/Comienzo validez\s*:?\s*([^\n-]+)/i)?.[1]);
     const end = dgacDate(chunk.match(/T.rmino validez\s*:?\s*([^\n-]+)/i)?.[1]);
     const id = m[1];
-    if (body && !out.has(id)) out.set(id, { id: m[3] ? `${id} (reemplaza ${m[3]})` : id, text: body, start, end });
+    if (body && !out.has(id)) out.set(id, { id: m[3] ? `${id} (reemplaza ${m[3]})` : id, text: body, start, end, schedule: fieldD(chunk), endEst: isEst(chunk) });
   });
   if (!out.size && !/0 resultados|No se encontraron/i.test(text)) throw new Error("IFIS formato desconocido");
   return [...out.values()];
@@ -126,7 +131,7 @@ async function dinsNotams(icao: string, signal: AbortSignal): Promise<AeroNotam[
     const e = b.match(/\bE\)\s*([\s\S]*?)(?=\s(?:F\)|G\)|CREATED:|SOURCE:)|$)/);
     const start = b.match(/\bB\)\s*(\d{10})/)?.[1], end = b.match(/\bC\)\s*(\d{10}|PERM)/)?.[1];
     const iso = (v?: string) => v && /^\d{10}$/.test(v) ? `20${v.slice(0, 2)}-${v.slice(2, 4)}-${v.slice(4, 6)}T${v.slice(6, 8)}:${v.slice(8, 10)}:00Z` : v ?? null;
-    return { id, text: (e?.[1] ?? b).trim().replace(/\s*\n\s*/g, " "), start: iso(start), end: iso(end) };
+    return { id, text: (e?.[1] ?? b).trim().replace(/\s*\n\s*/g, " "), start: iso(start), end: iso(end), schedule: fieldD(b), endEst: isEst(b) };
   });
 }
 
@@ -154,6 +159,8 @@ async function faaSearchNotams(icao: string, signal: AbortSignal): Promise<AeroN
     text: str(n.icaoMessage) ?? str(n.traditionalMessage) ?? "",
     start: str(n.startDate),
     end: str(n.endDate),
+    schedule: fieldD(str(n.icaoMessage) ?? undefined),
+    endEst: isEst(str(n.icaoMessage) ?? undefined) || /EST/i.test(str(n.endDate) ?? ""),
   })).filter((n) => n.text);
 }
 
