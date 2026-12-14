@@ -3,7 +3,7 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type MapMouseEvent } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useNav } from "./nav-provider";
+import { useNav, useFixAge, FIX_STALE_MS } from "./nav-provider";
 import { useOverlays, useRouteZones } from "./overlays-provider";
 import type { Overlay, OverlayProps } from "@/lib/kml";
 import type { RouteZone } from "@/lib/route-zones";
@@ -378,6 +378,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   }, [settings.terrain3d]);
 
   const replaying = status === "replay";
+  // Posición vieja (sin señal): el avión queda donde estaba, pero transparente.
+  const fixAge = useFixAge();
+  const staleFix = fixAge != null && fixAge * 1000 > FIX_STALE_MS;
+  useEffect(() => {
+    const inner = markerRef.current?.getElement().firstElementChild as HTMLElement | null | undefined;
+    if (inner) inner.style.opacity = staleFix ? "0.4" : "";
+  }, [staleFix]);
   // Avión y modo seguimiento.
   useEffect(() => {
     const map = mapRef.current, marker = markerRef.current;

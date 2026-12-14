@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useNav, type GpsStatus } from "./nav-provider";
+import { useNav, useFixAge, FIX_STALE_MS, type GpsStatus } from "./nav-provider";
 import { fmt3, formatEte } from "@/lib/geo";
 import { showCourse } from "@/lib/magnetic";
 import { phaseLabel } from "@/lib/flight-stats";
@@ -35,12 +34,8 @@ export function InstrumentBar() {
   const magnetic = settings.magnetic !== false;
   const course = (d: number | null | undefined) => (d == null || !fix ? d : showCourse(d, fix, magnetic));
   const s = STATUS[status];
-  const [now, setNow] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 2000);
-    return () => clearInterval(t);
-  }, []);
-  const stale = status !== "replay" && !!fix && now > 0 && now - fix.time > 10000;
+  const age = useFixAge();
+  const stale = age != null && age * 1000 > FIX_STALE_MS;
   return (
     <div className="pt-safe pointer-events-auto bg-bg/90 backdrop-blur border-b border-line">
       <div className="flex items-stretch divide-x divide-line">
@@ -53,9 +48,9 @@ export function InstrumentBar() {
       </div>
       <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-1 text-xs">
         <span className="flex items-center gap-1.5 text-muted">
-          <span className={`inline-block size-2 rounded-full ${stale ? "bg-warn" : s.color}`} />
-          {stale ? "GPS sin señal" : s.label}
-          {fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
+          <span className={`inline-block size-2 rounded-full ${stale ? "bg-warn animate-pulse" : s.color}`} />
+          {stale ? <span className="font-semibold text-warn">Sin señal · posición de hace {formatAge(age!)}</span> : s.label}
+          {!stale && fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
           {!stale && fix?.gsKt != null && <span className="font-semibold">· {phaseLabel(fix.gsKt)}</span>}
         </span>
         {target ? (
@@ -66,4 +61,9 @@ export function InstrumentBar() {
       </div>
     </div>
   );
+}
+
+/** «25 s», «3 min». */
+function formatAge(sec: number) {
+  return sec < 90 ? `${Math.round(sec)} s` : `${Math.round(sec / 60)} min`;
 }
