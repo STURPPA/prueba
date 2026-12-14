@@ -5,6 +5,7 @@ import { bearingDeg, destination, distanceNm, norm360, DEFAULT_POSITION, MS_TO_K
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { cleanTrack, flightStats } from "@/lib/flight-stats";
 import { sampleAt, skipGap } from "@/lib/replay";
+import { sameFlight } from "@/lib/gpx";
 import { nativeTrack, type NativePoint } from "@/lib/native-track";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
@@ -147,6 +148,8 @@ type NavState = {
   startRecording: () => void;
   stopRecording: () => Promise<void>;
   deleteFlight: (id: string) => void;
+  /** Agrega vuelos de un GPX. Devuelve cuántos eran nuevos (los que ya estaban no se repiten). */
+  importFlights: (list: Omit<Flight, "id">[]) => number;
   /** Vuelo grabado que se está repitiendo en el mapa (la posición sale de él, no del GPS). */
   replay: Replay | null;
   startReplay: (flightId: string) => void;
@@ -503,6 +506,17 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     setFlights((f) => f.filter((x) => x.id !== id));
     setReplay((r) => (r?.flightId === id ? null : r));
   }, []);
+  const flightsRef = useRef(flights);
+  useEffect(() => { flightsRef.current = flights; }, [flights]);
+  const importFlights = useCallback((list: Omit<Flight, "id">[]) => {
+    const added: Flight[] = [];
+    for (const f of list) {
+      if ([...flightsRef.current, ...added].some((x) => sameFlight(x, f))) continue;
+      added.push({ ...f, id: uid() });
+    }
+    if (added.length) setFlights((cur) => [...cur, ...added].sort((a, b) => b.start - a.start));
+    return added.length;
+  }, []);
   const updateSettings = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), []);
   const setMode = useCallback((mode: AppMode) => {
     setSettings((s) => ({ ...s, mode, sim: mode === "sim", demo: mode === "sim" ? false : s.demo }));
@@ -525,7 +539,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   const value: NavState = {
     hydrated, setMode, fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
     directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute, updateWaypoint,
-    startRecording, stopRecording, deleteFlight, replay, startReplay, stopReplay, updateReplay, updateSettings,
+    startRecording, stopRecording, deleteFlight, importFlights, replay, startReplay, stopReplay, updateReplay, updateSettings,
   };
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
