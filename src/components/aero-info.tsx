@@ -5,6 +5,7 @@ import type { AeroData } from "@/app/api/aero/[icao]/route";
 import { decodeMetar, formatTaf, type FlightCat } from "@/lib/metar";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { notamWhen, type NotamWhen } from "@/lib/notam-when";
+import { fetchAero } from "@/lib/aero-client";
 
 const CAT_STYLE: Record<FlightCat, string> = {
   VFR: "bg-good/20 text-good",
@@ -36,9 +37,7 @@ export function useAero(icao: string | null, lat?: number, lon?: number): AeroSt
     setState("loading");
     try {
       const q = lat != null && lon != null ? `?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}` : "";
-      const r = await fetch(`/api/aero/${icao}${q}`, { cache: "no-store" });
-      if (!r.ok) throw new Error(String(r.status));
-      const d = (await r.json()) as AeroData;
+      const d = await fetchAero(icao, q);
       setData(d);
       setState("ok");
       if (!d.errors.length || d.metar || d.notams) saveJSON(key, d);

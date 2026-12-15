@@ -2,6 +2,7 @@
 // para los aeródromos que se están mirando de cerca. Se actualiza solo cada 5 minutos.
 import type { ExpressionSpecification, FilterSpecification, LayerSpecification, Map as MLMap } from "maplibre-gl";
 import type { AeroData } from "@/app/api/aero/[icao]/route";
+import { fetchAero } from "@/lib/aero-client";
 import { affectedFromNotams, rwyMatches, type Affected } from "@/lib/notam-parse";
 import { AEROWAY_MINZOOM, LABEL_FONT_BOLD } from "@/lib/map-styles";
 import { loadJSON, saveJSON } from "@/lib/storage";
@@ -136,11 +137,8 @@ export async function loadSite(a: Airport): Promise<NotamSite | null> {
   const key = `rumbo.aero.${a.ident}`;
   let data: AeroData | null = null;
   try {
-    const r = await fetch(`/api/aero/${a.ident}?lat=${a.lat.toFixed(4)}&lon=${a.lon.toFixed(4)}`, { cache: "no-store" });
-    if (r.ok) {
-      data = (await r.json()) as AeroData;
-      if (data.metar || data.notams) saveJSON(key, data);
-    }
+    data = await fetchAero(a.ident, `?lat=${a.lat.toFixed(4)}&lon=${a.lon.toFixed(4)}`);
+    if (data.metar || data.notams) saveJSON(key, data);
   } catch { /* sin conexión */ }
   data ??= loadJSON<AeroData | null>(key, null);
   if (!data?.notams) return null;
