@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
   appName: "Rumbo",
   webDir: "ios-shell",
   server: {
-    url: "https://prueba-psi-nine.vercel.app",
+    url: "https://prueba-one-umber.vercel.app",
     // Si no hay red y la app aún no guardó nada, se muestra esta página local.
     errorPath: "offline.html",
   },
