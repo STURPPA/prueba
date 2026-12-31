@@ -10,9 +10,12 @@
  * altura del GPS. Para pasar a QNH se usa que, por definición, un altímetro con el QNH de un aeródromo
  * marca la elevación de ese aeródromo cuando está en su pista.
  *
+ * No se corrige con el QNH de los METAR: comparado con 24 aeródromos (31-12-2026, 8 horas), el pronóstico
+ * ya queda a unos 24 ft (menos que el redondeo de 1 hPa, 27 ft), e interpolar los METAR vecinos lo empeora.
+ *
  * Es una ayuda: no reemplaza al altímetro.
  */
-import { distanceNm, type LatLon } from "./geo";
+import { distanceNm, M_TO_FT, type LatLon } from "./geo";
 
 export const LEVELS_HPA = [1000, 975, 950, 925, 900, 850, 800, 700, 600, 500, 400];
 
@@ -24,6 +27,31 @@ export type AltRef = "auto" | "qnh" | "std" | "gps";
 export type AltEstimate = { ft: number; ref: "qnh" | "std"; station: AltStation; qnhHpa: number };
 
 const HOUR = 3600e3;
+const FORECAST_HOURS = 13;
+
+/** Consulta a Open-Meteo (GFS/ECMWF) con la altura de cada nivel de presión en varios puntos. */
+export function openMeteoUrl(points: LatLon[]): string {
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.searchParams.set("latitude", points.map((p) => p.lat.toFixed(3)).join(","));
+  url.searchParams.set("longitude", points.map((p) => p.lon.toFixed(3)).join(","));
+  url.searchParams.set("hourly", LEVELS_HPA.map((l) => `geopotential_height_${l}hPa`).join(","));
+  url.searchParams.set("timezone", "GMT");
+  url.searchParams.set("forecast_hours", String(FORECAST_HOURS));
+  return url.toString();
+}
+
+export function parseOpenMeteo(j: unknown, points: LatLon[]): AltProfile[] {
+  const list = (Array.isArray(j) ? j : [j]) as { hourly: Record<string, (number | null)[]> & { time: string[] } }[];
+  return list.map(({ hourly: h }, k) => ({
+    lat: points[k].lat,
+    lon: points[k].lon,
+    start: Date.parse(`${h.time[0]}Z`),
+    hFt: h.time.map((_, i) => LEVELS_HPA.map((l) => {
+      const m = h[`geopotential_height_${l}hPa`]?.[i];
+      return m == null ? null : Math.round(m * M_TO_FT);
+    })),
+  }));
+}
 /** Más lejos que esto del punto pronosticado (o del aeródromo de referencia) no se estima. */
 export const PROFILE_MAX_NM = 100;
 const STATION_MAX_NM = 200;

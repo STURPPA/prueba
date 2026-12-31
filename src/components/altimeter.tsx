@@ -7,7 +7,8 @@ import { Sheet } from "./sheet";
 import { loadJSON, saveJSON } from "@/lib/storage";
 import { loadAirports } from "@/lib/airports";
 import { loadAipTransition } from "@/lib/aip";
-import { estimateAltimeter, needsProfiles, profilePoints, type AltEstimate, type AltProfile, type AltRef, type AltStation } from "@/lib/altimetry";
+import type { LatLon } from "@/lib/geo";
+import { estimateAltimeter, needsProfiles, openMeteoUrl, parseOpenMeteo, profilePoints, type AltEstimate, type AltProfile, type AltRef, type AltStation } from "@/lib/altimetry";
 import type { AltimetryResponse } from "@/app/api/altimetry/route";
 
 type Stored = { profiles: AltProfile[]; fetched: number };
@@ -17,6 +18,21 @@ const KEY = "rumbo.altimetry";
 async function loadStations(): Promise<AltStation[]> {
   const [ta, airports] = await Promise.all([loadAipTransition(), loadAirports()]);
   return airports.flatMap((a) => (ta[a.ident] && a.elevFt != null ? [{ ident: a.ident, lat: a.lat, lon: a.lon, elevFt: a.elevFt, taFt: ta[a.ident] }] : []));
+}
+
+/**
+ * Pide el pronóstico al servidor de Rumbo y, si no lo consigue, directo a Open-Meteo desde el equipo: el
+ * cupo gratis es por dirección IP y la del servidor es compartida, así que puede agotarse por uso ajeno.
+ */
+async function fetchProfiles(points: LatLon[]): Promise<AltProfile[]> {
+  try {
+    const r = await fetch("/api/altimetry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points }) });
+    const j = (await r.json()) as AltimetryResponse;
+    if (j.profiles?.length) return j.profiles;
+  } catch { /* se prueba directo */ }
+  const r = await fetch(openMeteoUrl(points), { signal: AbortSignal.timeout(15000) });
+  if (!r.ok) throw new Error(`Open-Meteo ${r.status}`);
+  return parseOpenMeteo(await r.json(), points);
 }
 
 /**
@@ -43,11 +59,9 @@ export function useAltimeter(): AltEstimate | null {
     const points = profilePoints(fix, route, stations);
     if (!needsProfiles(data?.profiles ?? [], data?.fetched ?? 0, points, Date.now())) return;
     busy.current = true;
-    fetch("/api/altimetry", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points }) })
-      .then((r) => r.json() as Promise<AltimetryResponse>)
-      .then((j) => {
-        if (!j.profiles?.length) return;
-        const s: Stored = { profiles: j.profiles, fetched: Date.now() };
+    fetchProfiles(points)
+      .then((profiles) => {
+        const s: Stored = { profiles, fetched: Date.now() };
         saveJSON(KEY, s);
         setData(s);
       })
