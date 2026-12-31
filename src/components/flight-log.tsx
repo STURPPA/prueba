@@ -71,7 +71,7 @@ function FlightCard({ f, onDelete, onReplay }: { f: Flight; onDelete: () => void
       <div className="mt-2 grid grid-cols-4 gap-2 font-mono text-sm">
         <span><span className="block text-[10px] text-muted">EN VUELO</span>{s.airMs > 0 ? fmtDur(s.airMs) : "—"}</span>
         <span><span className="block text-[10px] text-muted">DIST VUELO</span>{s.airMs > 0 ? `${s.airNm.toFixed(1)} nm` : "—"}</span>
-        <span><span className="block text-[10px] text-muted">ALT MÁX</span>{s.maxAltFt != null ? `${Math.round(s.maxAltFt)} ft` : "—"}</span>
+        <span><span className="block text-[10px] text-muted">ALT MÁX GPS</span>{s.maxAltFt != null ? `${Math.round(s.maxAltFt)} ft` : "—"}</span>
         <span><span className="block text-[10px] text-muted">GS MÁX</span>{s.maxGsKt != null ? `${Math.round(s.maxGsKt)} kt` : "—"}</span>
       </div>
       <p className="mt-2 text-sm text-muted">

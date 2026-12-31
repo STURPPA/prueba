@@ -3,6 +3,7 @@
 import { useNav, useFixAge, FIX_STALE_MS, type GpsStatus } from "./nav-provider";
 import { fmt3, formatEte } from "@/lib/geo";
 import { showCourse } from "@/lib/magnetic";
+import type { AltEstimate } from "@/lib/altimetry";
 import { phaseLabel } from "@/lib/flight-stats";
 
 const STATUS: Record<GpsStatus, { label: string; color: string }> = {
@@ -29,8 +30,13 @@ function Cell({ label, value, unit, accent }: { label: string; value: string; un
   );
 }
 
-export function InstrumentBar() {
+const ft10 = (v: number) => String(Math.round(v / 10) * 10);
+
+/** alt: lo que marcaría el altímetro (estimado). Sin estimación se muestra la altitud del GPS, rotulada como tal. */
+export function InstrumentBar({ alt, onAlt }: { alt: AltEstimate | null; onAlt: () => void }) {
   const { fix, status, toTarget, target, settings } = useNav();
+  const gpsAlt = fix?.altFt != null ? ft10(fix.altFt) : "----";
+  const real = !settings.sim && !settings.demo;
   const magnetic = settings.magnetic !== false;
   const course = (d: number | null | undefined) => (d == null || !fix ? d : showCourse(d, fix, magnetic));
   const s = STATUS[status];
@@ -40,7 +46,10 @@ export function InstrumentBar() {
     <div className="pt-safe pointer-events-auto bg-bg/90 backdrop-blur border-b border-line">
       <div className="flex items-stretch divide-x divide-line">
         <Cell label="GS" value={fix?.gsKt != null ? String(Math.round(fix.gsKt)) : "--"} unit="kt" />
-        <Cell label="ALT" value={fix?.altFt != null ? String(Math.round(fix.altFt / 10) * 10) : "----"} unit="ft" />
+        <button onClick={onAlt} aria-label="Altitud: detalle y referencia del altímetro" className="flex min-w-0 flex-[1.5] flex-col items-center active:bg-surface-2">
+          <Cell label={alt ? "ALT EST" : real ? "ALT GPS" : "ALT"} value={alt ? `≈${ft10(alt.ft)}` : gpsAlt} unit="ft" />
+          {alt && <span className="-mt-1.5 pb-1 font-mono text-[9px] whitespace-nowrap text-muted sm:text-[10px]">{alt.ref === "std" ? "1013" : "QNH"}·GPS {gpsAlt}</span>}
+        </button>
         <Cell label="TRK" value={fmt3(course(fix?.trk))} unit={magnetic ? "°M" : "°T"} />
         <Cell label="BRG" value={fmt3(course(toTarget?.brg))} unit={magnetic ? "°M" : "°T"} accent={!!target} />
         <Cell label="DIST" value={toTarget ? toTarget.distNm.toFixed(toTarget.distNm < 10 ? 1 : 0) : "--"} unit="nm" accent={!!target} />

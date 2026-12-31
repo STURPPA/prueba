@@ -166,7 +166,7 @@ export function GlidePanel({ g, onClose, onDirect }: { g: GlideState; onClose: (
       {g.status === "ok" ? (
         <>
           <p className="mb-3 text-sm text-muted">
-            Desde {Math.round(g.params.altFt)} ft{g.ring.aglFt != null ? ` (${g.ring.aglFt} ft sobre el terreno)` : ""} llegas planeando entre {g.ring.minNm.toFixed(1)} y {g.ring.maxNm.toFixed(1)} NM
+            Desde {Math.round(g.params.altFt)} ft (GPS){g.ring.aglFt != null ? ` (${g.ring.aglFt} ft sobre el terreno)` : ""} llegas planeando entre {g.ring.minNm.toFixed(1)} y {g.ring.maxNm.toFixed(1)} NM
             {" "}con {g.params.reserveFt} ft de reserva sobre el terreno.
           </p>
           <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Campos al alcance</h3>

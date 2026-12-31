@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NavMapHandle } from "./nav-map";
 import { InstrumentBar } from "./instrument-bar";
+import { AltimeterPanel, useAltimeter } from "./altimeter";
 import { ReplayBar } from "./replay-bar";
 import { ChartOverlayChip } from "./chart-overlay-controls";
 import { useNav } from "./nav-provider";
@@ -36,7 +37,7 @@ type Panel =
   | { kind: "point"; point: LatLon; name?: string }
   | { kind: "import"; wps: Omit<Waypoint, "id">[] }
   | { kind: "feature"; props: OverlayProps; point: LatLon | null }
-  | { kind: "direct" | "nearest" | "route" | "layers" | "sos" | "glide" }
+  | { kind: "direct" | "nearest" | "route" | "layers" | "sos" | "glide" | "alt" }
   | { kind: "windy"; center: LatLon }
   | { kind: "offline" }
   | null;
@@ -51,6 +52,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const [panel, setPanel] = useState<Panel>(null);
   const [gpsHintClosed, setGpsHintClosed] = useState(false);
   const glide = useGlide();
+  const alt = useAltimeter();
   const glideMap = useMemo(() => glideGeo(glide), [glide]);
   // Mientras se mira la vista previa de una SID/STAR/IAC, el mapa no sigue al avión y el panel de ruta del celular se esconde.
   const previewing = !!useProcPreview();
@@ -140,7 +142,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       />
 
       <div className="pointer-events-none absolute inset-0 flex flex-col">
-        <InstrumentBar />
+        <InstrumentBar alt={alt} onAlt={() => setPanel({ kind: "alt" })} />
 
         {recording && recordingStart && <RecordingBadge start={recordingStart} />}
 
@@ -279,7 +281,8 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {panel?.kind === "direct" && <DirectToPanel onClose={() => { setPanel(null); setFollow(true); }} onPick={pickAirport} />}
       {panel?.kind === "nearest" && <NearestPanel onClose={() => setPanel(null)} onPick={pickAirport} />}
       {panel?.kind === "route" && <div className={previewing ? "hidden" : "contents"}><RoutePanel onClose={() => setPanel(null)} onOpenAirport={openAirport} /></div>}
-      {panel?.kind === "sos" && <EmergencyPanel onClose={() => setPanel(null)} onDirect={() => { setPanel(null); setFollow(true); }} />}
+      {panel?.kind === "sos" && <EmergencyPanel altFt={alt?.ft ?? null} onClose={() => setPanel(null)} onDirect={() => { setPanel(null); setFollow(true); }} />}
+      {panel?.kind === "alt" && <AltimeterPanel est={alt} onClose={() => setPanel(null)} />}
       {panel?.kind === "glide" && <GlidePanel g={glide} onClose={() => setPanel(null)} onDirect={(a) => { directTo(toWaypoint(a)); setPanel(null); setFollow(true); }} />}
       {panel?.kind === "layers" && <LayersPanel onClose={() => setPanel(null)} />}
       {panel?.kind === "offline" && <OfflinePanel onClose={() => setPanel(null)} getBounds={() => mapRef.current?.getBounds() ?? null} />}
