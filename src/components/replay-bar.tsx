@@ -27,7 +27,7 @@ export function ReplayBar() {
           </p>
           <p className="flex flex-wrap items-baseline gap-x-3 font-mono tabular-nums">
             <span className="text-xl font-bold">{clock(t)}</span>
-            <span className="text-sm">{fix?.altFt != null ? `${Math.round(fix.altFt / 10) * 10} ft` : "-- ft"}</span>
+            <span className="text-sm">{fix?.altFt != null ? `${Math.round(fix.altFt / 10) * 10} ft GPS` : "-- ft"}</span>
             <span className="text-sm">{fix?.gsKt != null ? `${Math.round(fix.gsKt)} kt` : "-- kt"}</span>
             {fix?.gsKt != null && <span className="font-sans text-xs text-muted">{phaseLabel(fix.gsKt)}</span>}
           </p>

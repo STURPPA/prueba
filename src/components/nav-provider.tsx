@@ -8,6 +8,7 @@ import { sampleAt, skipGap } from "@/lib/replay";
 import { sameFlight } from "@/lib/gpx";
 import { nativeTrack, type NativePoint } from "@/lib/native-track";
 import { filterFix, newFilter } from "@/lib/gps-filter";
+import type { AltRef } from "@/lib/altimetry";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
 export type GpsStatus = "off" | "searching" | "ok" | "denied" | "error" | "demo" | "sim" | "simwait" | "replay";
@@ -120,6 +121,8 @@ export type Settings = {
   glideWind: boolean;
   /** Altitud de cada tramo calculada sola según terreno, rumbo y procedimientos. */
   autoAlt: boolean;
+  /** Referencia de la altitud estimada de altímetro, o "gps" para ver solo la del GPS. */
+  altRef: AltRef;
 };
 
 export type AppMode = "nav" | "sim";
@@ -171,7 +174,7 @@ export function useNav() {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true, autoAlt: true };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true, autoAlt: true, altRef: "auto" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);

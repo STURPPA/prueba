@@ -31,7 +31,7 @@ type Tab = "mayday" | "intercep" | "senales";
  * de la zona (GEN 3.6), aeródromo más cercano con Direct-To, mensaje MAYDAY armado con tu posición,
  * interceptación (ENR 1.12) y señales tierra-aire para sobrevivientes. Funciona sin conexión.
  */
-export function EmergencyPanel({ onClose, onDirect }: { onClose: () => void; onDirect: () => void }) {
+export function EmergencyPanel({ altFt, onClose, onDirect }: { /** Altitud estimada de altímetro, la que espera el ATC; null: se usa la del GPS. */ altFt: number | null; onClose: () => void; onDirect: () => void }) {
   const { fix, settings, directTo } = useNav();
   const { airports } = useAirports();
   const [tab, setTab] = useState<Tab>("mayday");
@@ -44,7 +44,8 @@ export function EmergencyPanel({ onClose, onDirect }: { onClose: () => void; onD
   const callsign = fpl?.id.trim() || "(matrícula), (tipo)";
   // Posición respecto del aeródromo más cercano: radial desde el aeródromo hacia el avión.
   const fromRef = ref && fix ? `${Math.round(ref.distNm)} millas ${dirWord(showCourse(bearingDeg(ref.airport, fix), ref.airport, magnetic))} de ${ref.airport.ident}` : null;
-  const alt = fix?.altFt != null ? `${Math.round(fix.altFt / 100) * 100} pies` : "(altitud)";
+  const altNow = altFt ?? fix?.altFt ?? null;
+  const alt = altNow != null ? `${Math.round(altNow / 100) * 100} pies` : "(altitud)";
 
   return (
     <Sheet full title={<h2 className="truncate text-lg font-semibold text-bad">Emergencia</h2>} onClose={onClose}>
@@ -104,7 +105,7 @@ export function EmergencyPanel({ onClose, onDirect }: { onClose: () => void; onD
           </p>
           <p className="text-xs text-muted">
             Transmite primero en la frecuencia en uso; si no hay respuesta, en 121.5. Pon 7700 salvo que el ATC te haya asignado otro código (AIP ENR 1.6).
-            La matrícula, el tipo y las personas a bordo salen del plan de vuelo de la ruta.
+            La altitud es aproximada: di la de tu altímetro. La matrícula, el tipo y las personas a bordo salen del plan de vuelo de la ruta.
           </p>
           <div className="rounded-xl bg-surface-2 p-3">
             <p className="font-semibold">Falla de radio</p>
