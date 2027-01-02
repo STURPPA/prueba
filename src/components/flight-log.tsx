@@ -68,11 +68,11 @@ function FlightCard({ f, onDelete, onReplay }: { f: Flight; onDelete: () => void
           {new Date(f.end).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-4 gap-2 font-mono text-sm">
-        <span><span className="block text-[10px] text-muted">EN VUELO</span>{s.airMs > 0 ? fmtDur(s.airMs) : "—"}</span>
-        <span><span className="block text-[10px] text-muted">DIST VUELO</span>{s.airMs > 0 ? `${s.airNm.toFixed(1)} nm` : "—"}</span>
-        <span><span className="block text-[10px] text-muted">ALT MÁX GPS</span>{s.maxAltFt != null ? `${Math.round(s.maxAltFt)} ft` : "—"}</span>
-        <span><span className="block text-[10px] text-muted">GS MÁX</span>{s.maxGsKt != null ? `${Math.round(s.maxGsKt)} kt` : "—"}</span>
+      <div className="mt-2 grid grid-cols-4 gap-2 font-mono text-lg leading-tight font-semibold">
+        <span><span className="block font-sans text-xs font-normal text-muted">En vuelo</span>{s.airMs > 0 ? fmtDur(s.airMs) : "—"}</span>
+        <span><span className="block font-sans text-xs font-normal text-muted">Distancia</span>{s.airMs > 0 ? `${s.airNm.toFixed(1)} nm` : "—"}</span>
+        <span><span className="block font-sans text-xs font-normal text-muted">Alt. máx. GPS</span>{s.maxAltFt != null ? `${Math.round(s.maxAltFt)} ft` : "—"}</span>
+        <span><span className="block font-sans text-xs font-normal text-muted">GS máx.</span>{s.maxGsKt != null ? `${Math.round(s.maxGsKt)} kt` : "—"}</span>
       </div>
       <p className="mt-2 text-sm text-muted">
         Rodaje {fmtDur(s.taxiMs)} · {s.taxiNm.toFixed(1)} nm
@@ -81,9 +81,9 @@ function FlightCard({ f, onDelete, onReplay }: { f: Flight; onDelete: () => void
         {s.airMs === 0 && <> · Sin vuelo (nunca pasó de {TAXI_MAX_KT} kt)</>}
       </p>
       <div className="mt-3 flex gap-2">
-        <Button className="flex-1 border border-accent/50 py-2 text-accent" disabled={!onReplay || s.points.length < 2} onClick={onReplay}>▶ Repetir en el mapa</Button>
-        <Button variant="route" className="flex-1 py-2" onClick={async () => setMsg(await shareFlight(f))}>Compartir</Button>
-        <Button variant="danger" className="py-2" onClick={onDelete}>Borrar</Button>
+        <Button className="grow border border-accent/50 !px-3 text-sm whitespace-nowrap text-accent" disabled={!onReplay || s.points.length < 2} onClick={onReplay}>Repetir vuelo</Button>
+        <Button variant="primary" className="grow !px-3 text-sm" onClick={async () => setMsg(await shareFlight(f))}>Compartir</Button>
+        <Button variant="danger" className="!px-3 text-sm" onClick={onDelete}>Borrar</Button>
       </div>
       {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
     </li>
@@ -140,7 +140,7 @@ function ImportGpx() {
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} autoFocus
             placeholder="Pega aquí el vuelo que copiaste (empieza con <?xml o <gpx)"
             className="w-full rounded-lg border border-line bg-surface p-2 font-mono text-xs" />
-          <Button variant="route" className="w-full py-2" disabled={!text.trim()} onClick={() => load([text])}>Agregar a la bitácora</Button>
+          <Button variant="primary" className="w-full py-2" disabled={!text.trim()} onClick={() => load([text])}>Agregar a la bitácora</Button>
         </div>
       )}
       {msg && <p className={`mt-2 text-sm ${msg.ok ? "text-good" : "text-bad"}`}>{msg.text}</p>}
@@ -156,7 +156,7 @@ export function FlightLog() {
   const totalMs = flights.reduce((s, f) => s + (f.end - f.start), 0);
 
   return (
-    <div className="space-y-4 p-4">
+    <div className="mx-auto max-w-2xl space-y-4 p-4">
       <div className="rounded-xl bg-surface-2 p-4">
         {recording && recordingStart ? (
           <>
@@ -172,7 +172,7 @@ export function FlightLog() {
         ) : (
           <>
             <p className="mb-3 text-sm text-muted">Graba tu traza GPS durante el vuelo. Se guarda solo en este aparato; para verla en otro, compártela en GPX.</p>
-            <Button variant="route" className="w-full" onClick={startRecording}>Empezar a grabar</Button>
+            <Button variant="primary" className="w-full" onClick={startRecording}>Empezar a grabar</Button>
           </>
         )}
       </div>
@@ -180,7 +180,7 @@ export function FlightLog() {
       {!recording && <ImportGpx />}
 
       {flights.length > 0 && (
-        <p className="text-sm text-muted">{flights.length} vuelos · {fmtDur(totalMs)} en total</p>
+        <p className="text-sm text-muted">{flights.length} {flights.length === 1 ? "vuelo" : "vuelos"} · {fmtDur(totalMs)} en total</p>
       )}
 
       <ul className="space-y-2">

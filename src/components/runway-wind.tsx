@@ -26,7 +26,7 @@ export function RunwayWind({ a, metarRaw }: { a: Airport; metarRaw: string | nul
   return (
     <section className="rounded-xl bg-surface-2 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Viento en pista</h3>
+        <h3 className="text-sm font-semibold">Viento en pista</h3>
         <label className="flex items-center gap-1 text-xs text-muted">
           Cruzado máx.
           <input type="number" min={5} max={40} value={max} onChange={(e) => updateSettings({ xwindMaxKt: Math.max(1, Number(e.target.value) || 0) })}
@@ -45,7 +45,7 @@ export function RunwayWind({ a, metarRaw }: { a: Airport; metarRaw: string | nul
                 <li key={end.id} className={`flex items-center gap-2 rounded-lg px-2.5 py-2 ${i === 0 && !tail ? "bg-good/10 ring-1 ring-good/40" : "bg-surface"}`}>
                   <span className="w-[4.25rem] shrink-0">
                     <span className="block font-mono text-base leading-tight font-bold">{end.id}</span>
-                    {declaredFor(declared, end.id) && <span className="block font-mono text-[10px] leading-tight whitespace-nowrap text-muted" title="TORA / LDA en metros (AIP)">{declaredFor(declared, end.id)![0]}/{declaredFor(declared, end.id)![3]}</span>}
+                    {declaredFor(declared, end.id) && <span className="block font-mono text-[11px] leading-tight whitespace-nowrap text-muted" title="TORA / LDA en metros (AIP)">{declaredFor(declared, end.id)![0]}/{declaredFor(declared, end.id)![3]}</span>}
                   </span>
                   <span className="min-w-0 flex-1 text-xs leading-snug">
                     {wind.dir == null ? (
@@ -62,8 +62,8 @@ export function RunwayWind({ a, metarRaw }: { a: Airport; metarRaw: string | nul
                       </>
                     )}
                   </span>
-                  {i === 0 && !tail && wind.dir != null && <span className="shrink-0 rounded bg-good/20 px-1.5 py-0.5 text-[10px] font-bold text-good">MEJOR</span>}
-                  {over && <span className="shrink-0 rounded bg-warn/20 px-1.5 py-0.5 text-[10px] font-bold text-warn">&gt; {max} kt</span>}
+                  {i === 0 && !tail && wind.dir != null && <span className="shrink-0 rounded bg-good/20 px-1.5 py-0.5 text-[11px] font-bold text-good">MEJOR</span>}
+                  {over && <span className="shrink-0 rounded bg-warn/20 px-1.5 py-0.5 text-[11px] font-bold text-warn">&gt; {max} kt</span>}
                 </li>
               );
             })}
@@ -71,7 +71,7 @@ export function RunwayWind({ a, metarRaw }: { a: Airport; metarRaw: string | nul
           {best && Math.max(best.c.cross, best.c.gustCross ?? 0, best.c.worstCross ?? 0) > max && (
             <p className="mt-2 text-xs text-warn">Aun en la pista mejor alineada el viento cruzado supera tus {max} kt. Considera un alternativo.</p>
           )}
-          <p className="mt-2 text-[11px] text-muted">
+          <p className="mt-2 text-xs text-muted">
             Viento del METAR {wind.dir != null ? `${fmt3(wind.dir)}° verdadero` : "variable"} {wind.kt} kt{wind.gust ? ` ráfagas ${wind.gust}` : ""}{wind.range ? `, variando ${fmt3(wind.range[0])}°–${fmt3(wind.range[1])}°` : ""}.
             {" "}{declared && "Bajo cada cabecera: TORA/LDA en metros (AIP). "}La pista en uso la asigna la torre o el AFIS; esto es una ayuda para prepararte.
           </p>
@@ -88,13 +88,13 @@ export function BestRunwayLine({ a, metarRaw }: { a: Airport | undefined; metarR
   if (!a || !wind) return null;
   const ends = runwayEnds(a.runways, a);
   if (!ends.length) return null;
-  if (wind.calm) return <p className="mt-1 truncate text-[11px] text-muted">Viento calma</p>;
-  if (wind.dir == null) return <p className="mt-1 truncate text-[11px] text-muted">Viento variable {wind.kt} kt</p>;
+  if (wind.calm) return <p className="mt-1 truncate text-xs text-muted">Viento calma</p>;
+  if (wind.dir == null) return <p className="mt-1 truncate text-xs text-muted">Viento variable {wind.kt} kt</p>;
   const { end, c } = rankRunways(ends, wind)[0];
   const peak = Math.max(c.cross, c.gustCross ?? 0, c.worstCross ?? 0);
   const over = peak > (settings.xwindMaxKt || 15);
   return (
-    <p className={`mt-1 truncate text-[11px] ${over ? "font-semibold text-warn" : "text-muted"}`} title="Cabecera mejor alineada con el viento del METAR">
+    <p className={`mt-1 truncate text-xs ${over ? "font-semibold text-warn" : "text-muted"}`} title="Cabecera mejor alineada con el viento del METAR">
       RWY {end.id} · {c.head >= 0 ? "↑" : "↓"}{r(c.head)} · {c.side === "izq" ? "←" : c.side === "der" ? "→" : ""}{r(peak)} kt
     </p>
   );

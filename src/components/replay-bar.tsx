@@ -19,7 +19,7 @@ export function ReplayBar() {
   if (!replay) return null;
   const { start, end, t, playing, speed } = replay;
   return (
-    <div className="pointer-events-auto mx-3 mb-3 rounded-2xl border border-accent/50 bg-surface/95 p-3 shadow-lg backdrop-blur md:mx-auto md:w-full md:max-w-[640px]">
+    <div className="pointer-events-auto mx-3 mb-3 float rounded-3xl p-4 md:mx-auto md:w-full md:max-w-[640px]">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-xs font-semibold text-accent">
@@ -47,11 +47,11 @@ export function ReplayBar() {
           className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-bg active:scale-95">
           {playing ? <IconPause width={22} height={22} /> : <IconPlay width={22} height={22} />}
         </button>
-        <span className="w-24 shrink-0 font-mono text-xs text-muted tabular-nums">{dur(t - start)} / {dur(end - start)}</span>
+        <span className="shrink-0 font-mono text-xs text-muted tabular-nums">{dur(t - start)} / {dur(end - start)}</span>
         <div className="ml-auto flex gap-1">
           {SPEEDS.map((s) => (
             <button key={s} onClick={() => updateReplay({ speed: s })} aria-label={`Velocidad ${s} veces`}
-              className={`min-h-10 min-w-10 rounded-lg px-2 text-sm font-semibold ${s === speed ? "bg-accent text-bg" : "bg-surface-2 active:bg-surface-3"}`}>
+              className={`min-h-11 min-w-9 rounded-lg px-1 sm:min-w-11 text-sm font-semibold ${s === speed ? "bg-accent text-bg" : "bg-surface-2 active:bg-surface-3"}`}>
               {s}×
             </button>
           ))}

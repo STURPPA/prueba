@@ -155,7 +155,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
             <Total label="Distancia" value={`${total.toFixed(1)} nm`} />
             <Total label={windTime != null ? "Tiempo con viento" : `Tiempo a ${tas} kt`} value={fmtTime(windTime ?? total / tas)} />
             <label className="rounded-xl bg-surface-2 px-2 py-1.5">
-              <span className="block text-[10px] tracking-wider text-muted uppercase">TAS (kt)</span>
+              <span className="block text-[11px] text-muted">TAS (kt)</span>
               <input type="number" min={30} max={400} value={tas}
                 onChange={(e) => updateSettings({ plannedTas: Math.max(1, Number(e.target.value) || 0) })}
                 className="w-full bg-transparent text-center font-mono font-semibold outline-none" />
@@ -177,12 +177,14 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
             )}
           </div>
 
-          <ol className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
+          <ol className="overflow-hidden rounded-2xl bg-surface-2">
             {route.map((w, i) => (
-              <li key={w.id}>
+              // La línea magenta une los puntos como en el mapa; parte en el primero y termina en el último.
+              <li key={w.id} className={`relative before:absolute before:left-[23px] before:w-[3px] ${i < activeIdx ? "before:bg-muted/40" : "before:bg-route/45"} ${
+                route.length < 2 ? "before:hidden" : i === 0 ? "before:top-7 before:bottom-0" : i === route.length - 1 ? "before:top-0 before:bottom-7" : "before:inset-y-0"}`}>
                 {legs[i] && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-surface/60 px-3 py-1 pl-12 font-mono text-xs text-muted">
-                    <span>↓ {show(legs[i]!.course, route[i - 1])}{unit}</span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 pt-0.5 pb-1 pl-12 font-mono text-[13px] text-muted">
+                    <span>{show(legs[i]!.course, route[i - 1])}{unit}</span>
                     <span>{legs[i]!.dist.toFixed(1)} nm</span>
                     <span>{fmtTime(legs[i]!.dist / (windLegs[i]?.gs ?? tas))}</span>
                     <LegAltInput value={w.legAltFt} auto={w.autoAltFt ?? plannedAlt} isAuto={w.autoAltFt != null} onChange={(ft) => updateWaypoint(w.id, { legAltFt: ft })} />
@@ -210,16 +212,16 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                   </div>
                 )}
                 <div className={`flex min-h-14 items-center gap-1 px-3 py-1.5 ${i === activeIdx ? "bg-route/15" : ""}`}>
-                  <span className={`flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i < activeIdx ? "bg-surface-3 text-good" : "bg-route text-white"}`}>{i < activeIdx ? "✓" : i + 1}</span>
-                  <button className={`min-w-0 flex-1 text-left ${i < activeIdx ? "opacity-50" : ""}`} onClick={() => { activateRoute(i); onNavigate?.(); }} title="Navegar desde aquí">
-                    <span className="block truncate font-mono text-sm font-semibold">{w.ident ?? w.name}</span>
+                  <span className={`relative mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i < activeIdx ? "bg-surface-3 text-good" : "bg-route text-on-route"}`}>{i < activeIdx ? "✓" : i + 1}</span>
+                  <button className={`min-w-0 flex-1 text-left ${i < activeIdx ? "opacity-60" : ""}`} onClick={() => { activateRoute(i); onNavigate?.(); }} title="Navegar desde aquí">
+                    <span className="block truncate font-mono text-[17px] leading-tight font-semibold">{w.ident ?? w.name}</span>
                     {w.ident && w.name !== w.ident && <span className="block truncate text-xs text-muted">{w.name}</span>}
                     {w.note && <span className="block truncate font-mono text-xs text-warn">{w.note}</span>}
                     {activeIdx >= 0 && i <= activeIdx && <span className={`block text-xs ${i === activeIdx ? "font-semibold text-route" : "text-muted"}`}>{i === activeIdx ? "Activo" : i === 0 ? "Salida" : "Volado"}</span>}
                   </button>
                   <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-surface-3 disabled:opacity-30" disabled={i === 0} onClick={() => moveInRoute(w.id, -1)} aria-label="Subir"><IconUp width={20} height={20} /></button>
                   <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-surface-3 disabled:opacity-30" disabled={i === route.length - 1} onClick={() => moveInRoute(w.id, 1)} aria-label="Bajar"><IconDown width={20} height={20} /></button>
-                  <button className="flex size-10 items-center justify-center rounded-lg text-bad active:bg-bad/15" onClick={() => removeFromRoute(w.id)} aria-label="Quitar"><IconTrash width={20} height={20} /></button>
+                  <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-bad/15 active:text-bad" onClick={() => removeFromRoute(w.id)} aria-label="Quitar"><IconTrash width={20} height={20} /></button>
                 </div>
               </li>
             ))}
@@ -281,17 +283,17 @@ function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onO
   const freqData = useAipFreqs(icao);
   const freq = mainFreq(freqData);
   return (
-    <div className="rounded-xl bg-surface-2 p-2.5">
+    <div className="rounded-2xl bg-surface-2 p-3">
       <div className="flex items-center gap-1.5">
-        <span className="text-[10px] font-semibold tracking-wider text-muted uppercase">{label}</span>
+        <span className="text-[11px] font-semibold text-muted">{label}</span>
         <CatBadge cat={flightCatOf(aero.data)} className="ml-auto" />
       </div>
-      <p className="truncate font-mono text-lg leading-tight font-bold">{w.here ? "Mi posición" : w.ident ?? w.name}</p>
+      <p className="truncate font-mono text-2xl leading-tight font-bold">{w.here ? "Mi posición" : w.ident ?? w.name}</p>
       {w.here && <p className="truncate text-xs text-muted">a las {w.name.split(" ").pop()}</p>}
       {w.ident && w.name !== w.ident && <p className="truncate text-xs text-muted">{w.name}</p>}
       <BestRunwayLine a={airport} metarRaw={aero.data?.metar?.raw} />
-      {freq && <p className="mt-0.5 truncate text-[11px] text-muted">{freq.ser} <span className="font-mono text-text">{freq.freqs[0]}</span></p>}
-      {freq && <p className="truncate text-[11px]"><ServiceHours data={freqData} at={w} compact /></p>}
+      {freq && <p className="mt-0.5 truncate text-xs text-muted">{freq.ser} <span className="font-mono text-text">{freq.freqs[0]}</span></p>}
+      {freq && <p className="truncate text-xs"><ServiceHours data={freqData} at={w} compact /></p>}
       {icao && onOpenAirport && (
         <div className="mt-2 grid grid-cols-2 gap-1.5">
           <button onClick={() => onOpenAirport(icao, "clima")} className="flex min-h-10 items-center justify-center gap-1 rounded-lg bg-surface text-xs font-semibold text-accent active:bg-surface-3">
@@ -349,7 +351,7 @@ function AirwayPicker() {
           </li>
         </ul>
       )}
-      <p className="text-[11px] text-muted">Aerovías del AIP Chile (ENR 3). Revisa sentido, niveles y restricciones en la carta en ruta.</p>
+      <p className="text-xs text-muted">Aerovías del AIP Chile (ENR 3). Revisa sentido, niveles y restricciones en la carta en ruta.</p>
     </section>
   );
 }
@@ -458,7 +460,7 @@ function TerrainBox({ t, magTrack }: { t: TerrainSummary; magTrack: number | nul
         </p>
       )}
       {!t.complete && <p className="mt-0.5 text-warn">Faltó relieve de una parte de la ruta (sin conexión): el máximo puede ser mayor.</p>}
-      <p className="mt-1 text-[10px] text-muted">
+      <p className="mt-1 text-[11px] text-muted">
         {t.vfr
           ? "Margen práctico de 1000 ft. Mínimo legal VFR: 500 ft sobre el terreno y 1000 ft sobre poblados (AIP ENR 1.2, punto 6)."
           : "IFR: 2000 ft sobre el obstáculo más alto a 5 NM (AIP ENR 1.2-3, 2.1.1)."}
@@ -479,7 +481,7 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
   const odd = cruise ? cruiseParity(cruise.magTrack) === "impar" : false;
   return (
     <section className="rounded-xl bg-surface-2 p-3">
-      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Altitud y viento en ruta</h3>
+      <h3 className="mb-2 text-sm font-semibold">Altitud y viento en ruta</h3>
       {terrain && !auto && <TerrainBox t={terrain} magTrack={cruise?.magTrack ?? null} />}
       {cruise && opt && !auto && (
         <div className={`mb-2 rounded-lg px-2.5 py-2 text-xs ${opt.ok ? "bg-good/10 text-text" : "bg-warn/15 text-text"}`}>
@@ -495,28 +497,28 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
               ))}
             </p>
           )}
-          <p className="mt-1 text-[10px] text-muted">AIP Chile ENR 1.7-3: de 030° a 209° impares, de 210° a 029° pares (derrota magnética).{cruise.vfr ? " En VFR rige sobre 3000 ft del terreno (ENR 1.2, punto 7)." : ""}</p>
+          <p className="mt-1 text-[11px] text-muted">AIP Chile ENR 1.7-3: de 030° a 209° impares, de 210° a 029° pares (derrota magnética).{cruise.vfr ? " En VFR rige sobre 3000 ft del terreno (ENR 1.2, punto 7)." : ""}</p>
         </div>
       )}
       <div className="mb-2 grid grid-cols-2 gap-2">
         <label className="rounded-lg bg-surface px-2 py-1.5">
-          <span className="block text-[10px] tracking-wider text-muted uppercase">{auto ? "Crucero sin relieve (ft)" : "Altitud de crucero (ft)"}</span>
+          <span className="block text-[11px] text-muted">{auto ? "Crucero sin relieve (ft)" : "Altitud de crucero (ft)"}</span>
           <input type="number" min={500} max={25000} step={500} value={settings.plannedAltFt || 4500}
             onChange={(e) => updateSettings({ plannedAltFt: Math.max(0, Number(e.target.value) || 0) })}
             className="w-full bg-transparent font-mono font-semibold outline-none" />
         </label>
         <label className="rounded-lg bg-surface px-2 py-1.5">
-          <span className="block text-[10px] tracking-wider text-muted uppercase">Salida</span>
+          <span className="block text-[11px] text-muted">Salida</span>
           <select value={wind.hour} onChange={(e) => wind.setHour(Number(e.target.value))} className="w-full bg-transparent font-semibold outline-none">
             {[0, 1, 2, 3, 6, 12, 24].map((h) => <option key={h} value={h} className="bg-surface">{h === 0 ? "Ahora" : `En ${h} h`}</option>)}
           </select>
         </label>
       </div>
       <label className="mb-2 flex items-start gap-2 rounded-lg bg-surface px-2.5 py-2 text-xs">
-        <input type="checkbox" className="mt-0.5 size-4 accent-[var(--color-accent)]" checked={settings.autoAlt !== false} onChange={(e) => updateSettings({ autoAlt: e.target.checked })} />
+        <input type="checkbox" className="switch" checked={settings.autoAlt !== false} onChange={(e) => updateSettings({ autoAlt: e.target.checked })} />
         <span>
           <span className="font-semibold">Altitud automática por tramo</span>
-          <span className="block text-[11px] text-muted">
+          <span className="block text-xs text-muted">
             Cada tramo va al primer nivel de la tabla (ENR 1.7-3, según su rumbo, {cruise?.vfr === false ? "IFR" : "VFR"}) que libra el terreno con margen
             ({cruise?.vfr === false ? "2000 ft a ±5 NM" : "1000 ft a ±2 NM"}) y respeta las altitudes mínimas de la SID y la llegada. En aerovía, entre la MEA y el techo publicados (ENR 3). Dentro de SID, STAR e IAC usa las altitudes de la carta.
             La altitud de crucero solo se usa si falta el relieve{settings.autoAlt === false ? " (apagada: todos los tramos van a la de crucero)" : ""}.
@@ -524,7 +526,7 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
         </span>
       </label>
       {perLeg && (
-        <p className="mb-2 text-[11px] text-muted">
+        <p className="mb-2 text-xs text-muted">
           Hay tramos con altitud puesta a mano.
           <button onClick={onClearLegs} className="ml-1 font-semibold text-accent">{settings.autoAlt !== false ? "Volver todos a automática" : `Usar ${alt} ft en todos`}</button>
         </p>
@@ -534,7 +536,7 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
       </Button>
       {wind.error && <p className="mt-2 text-xs text-warn">{wind.error}</p>}
       {wind.data && (
-        <p className="mt-2 text-[11px] text-muted">
+        <p className="mt-2 text-xs text-muted">
           Viento {varied ? "a la altitud de cada tramo" : `a ${alt} ft`}{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
           Fuente: {wind.data.source}.
         </p>
@@ -570,7 +572,7 @@ function RouteZonesList({ vfr, legAlt }: { vfr: boolean; legAlt: number[] }) {
   return (
     <section className="rounded-xl bg-surface-2 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">Zonas en la ruta ({zones.length})</h3>
+        <h3 className="text-sm font-semibold">Zonas en la ruta ({zones.length})</h3>
         <button onClick={() => updateSettings({ zoneMode: settings.zoneMode === "todas" ? "ruta" : "todas" })}
           className="rounded-lg bg-surface-3 px-2 py-1 text-xs font-semibold text-accent">
           {settings.zoneMode === "todas" ? "Mostrar solo estas" : "Mostrar todas"}
@@ -628,7 +630,7 @@ function LegAltInput({ value, auto, isAuto, onChange }: { value?: number; auto: 
   return (
     <label className={`flex items-center gap-1 rounded-md px-1.5 py-0.5 ${value ? "bg-accent/15 text-accent" : "bg-surface-2"}`}
       title={value ? "Altitud puesta a mano (× para volver a la automática)" : isAuto ? "Altitud automática: terreno, rumbo y procedimientos. Escribe otra para cambiarla." : "Altitud de crucero. Escribe otra para este tramo."}>
-      <span className="font-sans text-[10px] font-semibold">{value ? "ALT" : isAuto ? "AUTO" : "ALT"}</span>
+      <span className="font-sans text-[11px] font-semibold">{value ? "ALT" : isAuto ? "AUTO" : "ALT"}</span>
       <input type="number" inputMode="numeric" min={500} max={30000} step={500} placeholder={String(cruise)}
         value={draft ?? (value ? String(value) : "")}
         onChange={(e) => setDraft(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
@@ -641,7 +643,7 @@ function LegAltInput({ value, auto, isAuto, onChange }: { value?: number; auto: 
 function Total({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-surface-2 px-2 py-1.5">
-      <div className="text-[10px] tracking-wider text-muted uppercase">{label}</div>
+      <div className="text-[11px] text-muted">{label}</div>
       <div className="font-mono font-semibold">{value}</div>
     </div>
   );

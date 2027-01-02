@@ -65,7 +65,7 @@ export function RouteFuelList({ route }: { route: Waypoint[] }) {
 
   return (
     <section className="rounded-xl bg-surface-2 p-3">
-      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Combustible en la ruta ({stops.length})</h3>
+      <h3 className="mb-2 text-sm font-semibold">Combustible en la ruta ({stops.length})</h3>
       {stops.length === 0 ? (
         <p className="text-sm text-muted">Ningún aeródromo con combustible publicado en el AIP a menos de {MAX_OFF_NM} NM de la ruta.</p>
       ) : (
@@ -90,7 +90,7 @@ export function RouteFuelList({ route }: { route: Waypoint[] }) {
           })}
         </ul>
       )}
-      <p className="mt-2 text-[11px] text-muted">Según el AIP (AD 3.1 y AD 2.4). Confirma disponibilidad y horario por teléfono en la ficha.</p>
+      <p className="mt-2 text-xs text-muted">Según el AIP (AD 3.1 y AD 2.4). Confirma disponibilidad y horario por teléfono en la ficha.</p>
     </section>
   );
 }

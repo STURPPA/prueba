@@ -18,7 +18,7 @@ const config: CapacitorConfig = {
     // Los dominios están en ios/App/App/Info.plist (WKAppBoundDomains).
     limitsNavigationsToAppBoundDomains: true,
     contentInset: "never",
-    backgroundColor: "#0a0e13",
+    backgroundColor: "#070c1e",
   },
 };
 

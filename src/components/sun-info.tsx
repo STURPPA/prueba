@@ -18,21 +18,21 @@ export function SunInfo({ at }: { at: LatLon }) {
   const toFccv = s.fccv && !night ? Math.round((s.fccv.getTime() - now.getTime()) / 60000) : null;
   return (
     <section>
-      <h3 className="mb-1.5 flex items-center justify-between text-xs font-semibold tracking-wider text-muted uppercase">
+      <h3 className="mb-1.5 flex items-center justify-between text-sm font-semibold">
         <span>Sol hoy · hora local</span>
-        {night ? <span className="normal-case tracking-normal text-warn">Ahora es de noche (VFR nocturno)</span>
-          : toFccv != null && toFccv < 90 ? <span className="normal-case tracking-normal text-warn">Quedan {toFccv} min de luz civil</span> : null}
+        {night ? <span className="font-normal text-muted text-warn">Ahora es de noche (VFR nocturno)</span>
+          : toFccv != null && toFccv < 90 ? <span className="font-normal text-muted text-warn">Quedan {toFccv} min de luz civil</span> : null}
       </h3>
       <div className="grid grid-cols-4 gap-2 text-center">
         {([["CCCM", s.cccm], ["Salida", s.sunrise], ["Puesta", s.sunset], ["FCCV", s.fccv]] as const).map(([k, d]) => (
           <div key={k} className="rounded-xl bg-surface-2 px-1 py-2">
-            <div className="text-[10px] tracking-wider text-muted uppercase">{k}</div>
+            <div className="text-[11px] text-muted">{k}</div>
             <div className="font-mono font-semibold">{hhmm(d)}</div>
-            <div className="font-mono text-[10px] text-muted">{hhmmZ(d)}</div>
+            <div className="font-mono text-[11px] text-muted">{hhmmZ(d)}</div>
           </div>
         ))}
       </div>
-      <p className="mt-1.5 text-[11px] text-muted">
+      <p className="mt-1.5 text-xs text-muted">
         CCCM y FCCV: comienzo y fin del crepúsculo civil (AIP Chile GEN 2.7). Entre FCCV y CCCM el vuelo VFR es nocturno y requiere las condiciones de la autoridad (ENR 1.2).
         {!s.cccm && " En esta fecha el crepúsculo civil no termina."}
       </p>

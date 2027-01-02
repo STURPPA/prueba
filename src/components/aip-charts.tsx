@@ -65,7 +65,7 @@ export function AipCharts({ icao }: { icao: string }) {
 
   return (
     <section>
-      <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">AIP Chile</h3>
+      <h3 className="mb-1.5 text-sm font-semibold">AIP Chile</h3>
       <div className="mb-2 flex flex-wrap items-center gap-1.5">
         <span className="text-xs text-muted">Fuente oficial DGAC:</span>
         {dgacLinks(icao).map((l) => (
@@ -110,13 +110,13 @@ export function AipCharts({ icao }: { icao: string }) {
             })()}
           </ul>
           {current && ["SID", "STAR", "IAC"].includes(current) && (
-            <p className="mt-1.5 text-[11px] text-muted">
+            <p className="mt-1.5 text-xs text-muted">
               Toca un procedimiento (morado) para cargar todos sus puntos con altitudes y velocidades; los arcos (RF) se dibujan rectos.
               Las cartas convencionales (VOR, ILS) no traen tabla de puntos: de ellas se listan los fijos con nombre para que los sumes a la ruta en el orden de la carta.
             </p>
           )}
           {current === "VFR" && (
-            <p className="mt-1.5 text-[11px] text-muted">
+            <p className="mt-1.5 text-xs text-muted">
               Rutas visuales y procedimientos VFR locales del AIP Chile Vol. I (ENR 7), con puntos de llamada, altitudes y frecuencias.
             </p>
           )}
@@ -124,7 +124,7 @@ export function AipCharts({ icao }: { icao: string }) {
             className="mt-2 w-full rounded-xl border border-line px-3 py-2 text-xs font-semibold text-muted disabled:opacity-70">
             {offline === "idle" ? (ad.charts.length === 1 ? "Guardar la carta para usar sin conexión" : `Guardar las ${ad.charts.length} cartas para usar sin conexión`) : offline === "loading" ? "Guardando cartas…" : "Cartas guardadas en este dispositivo ✓"}
           </button>
-          <p className="mt-1.5 text-[11px] text-muted">AIP Chile (DGAC): Vol. I AMDT 68 · Vol. II AMDT 104 (26 NOV 2026). Verifica la vigencia y los NOTAM antes de volar.</p>
+          <p className="mt-1.5 text-xs text-muted">AIP Chile (DGAC): Vol. I AMDT 68 · Vol. II AMDT 104 (26 NOV 2026). Verifica la vigencia y los NOTAM antes de volar.</p>
         </>
       )}
       {open && <ChartViewer chart={open} icao={icao} onClose={() => setOpen(null)} />}
@@ -138,7 +138,7 @@ function ChartFixes({ fixes }: { fixes: AipPoint[] }) {
   const [added, setAdded] = useState<string[]>([]);
   return (
     <div className="px-3 pb-2.5">
-      <p className="mb-1 text-[11px] text-muted">Convencional · fijos de la carta (toca para añadir a la ruta):</p>
+      <p className="mb-1 text-xs text-muted">Convencional · fijos de la carta (toca para añadir a la ruta):</p>
       <div className="flex flex-wrap gap-1.5">
         {fixes.map(([id, lat, lon]) => (
           <button key={id} onClick={() => { addToRoute({ lat, lon, ident: id, name: id }); setAdded((a) => [...a, id]); }}
@@ -160,7 +160,7 @@ function ProcList({ procs, airport }: { procs: AipProc[]; airport: Airport | nul
         <li key={i} className="rounded-lg bg-surface">
           <button onClick={() => setOpenIdx(openIdx === i ? null : i)} aria-expanded={openIdx === i}
             className="flex w-full items-center gap-2 px-2.5 py-2 text-left">
-            <span className="rounded bg-route/20 px-1.5 py-0.5 text-[10px] font-bold text-route">{p.type}</span>
+            <span className="rounded bg-route/20 px-1.5 py-0.5 text-[11px] font-bold text-route">{p.type}</span>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold">{procShortName(p)}</span>
             <span className="shrink-0 text-xs text-muted">{(p.missedFrom ?? p.points.length)} pts {openIdx === i ? "▴" : "▾"}</span>
           </button>
@@ -199,7 +199,7 @@ function ProcDetail({ proc, airport }: { proc: AipProc; airport: Airport | null 
         </p>
       )}
       <div className="grid grid-cols-2 gap-1.5">
-        <button onClick={() => load("replace")} className="rounded-lg bg-route px-2 py-2 text-xs font-semibold text-white">
+        <button onClick={() => load("replace")} className="rounded-lg bg-route px-2 py-2 text-xs font-semibold text-on-route">
           {route.length ? "Reemplazar ruta" : "Cargar en el mapa"}
         </button>
         <button onClick={() => load("append")} disabled={!route.length}

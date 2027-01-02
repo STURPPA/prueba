@@ -150,7 +150,7 @@ export function GlideChip({ g, onOpen }: { g: GlideState; onOpen: () => void }) 
   const good = g.status === "ok" && g.fields.length > 0;
   return (
     <button onClick={onOpen}
-      className={`pointer-events-auto flex max-w-[17rem] items-center gap-2 rounded-xl border bg-surface/90 px-3 py-2 text-left text-xs font-semibold shadow-lg backdrop-blur ${good ? "border-[#2dd4bf]" : "border-warn text-warn"}`}>
+      className={`pointer-events-auto flex max-w-[17rem] items-center gap-2 float rounded-2xl px-3.5 py-2.5 text-left text-xs font-semibold ${good ? "border-[#2dd4bf]" : "border-warn text-warn"}`}>
       <span className="size-2.5 shrink-0 rounded-full border-2 border-[#2dd4bf]" />
       <span className="truncate">{text}</span>
     </button>
@@ -169,7 +169,7 @@ export function GlidePanel({ g, onClose, onDirect }: { g: GlideState; onClose: (
             Desde {Math.round(g.params.altFt)} ft (GPS){g.ring.aglFt != null ? ` (${g.ring.aglFt} ft sobre el terreno)` : ""} llegas planeando entre {g.ring.minNm.toFixed(1)} y {g.ring.maxNm.toFixed(1)} NM
             {" "}con {g.params.reserveFt} ft de reserva sobre el terreno.
           </p>
-          <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Campos al alcance</h3>
+          <h3 className="mb-2 text-sm font-semibold">Campos al alcance</h3>
           {g.fields.length ? (
             <ul className="mb-4 divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
               {g.fields.slice(0, 12).map((f) => (
@@ -196,7 +196,7 @@ export function GlidePanel({ g, onClose, onDirect }: { g: GlideState; onClose: (
       <GlideSettings />
       <label className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-2.5 text-sm">
         <span>Mostrar el anillo en el mapa</span>
-        <input type="checkbox" checked={settings.glideRing} onChange={(e) => updateSettings({ glideRing: e.target.checked })} className="size-5 accent-accent" />
+        <input type="checkbox" checked={settings.glideRing} onChange={(e) => updateSettings({ glideRing: e.target.checked })} className="switch" />
       </label>
       <p className="mt-3 text-xs text-muted">Es una estimación para decidir rápido, no reemplaza tu juicio: no considera virajes, corrientes descendentes ni la configuración del avión.</p>
     </Sheet>
@@ -209,8 +209,8 @@ export function GlideSettings() {
   const num = (v: string, min: number, max: number, def: number) => { const n = parseFloat(v.replace(",", ".")); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
   return (
     <section className="space-y-2 rounded-xl bg-surface-2 p-3">
-      <p className="text-xs font-semibold tracking-wider text-muted uppercase">Planeo de tu avión</p>
-      <div className="grid grid-cols-3 gap-2 text-xs">
+      <p className="text-sm font-semibold">Planeo de tu avión</p>
+      <div className="grid grid-cols-3 items-end gap-2 text-xs">
         <label className="block">
           <span className="text-muted">Relación (x:1)</span>
           <input type="number" inputMode="decimal" min={3} max={40} step={0.5} defaultValue={settings.glideRatio}
@@ -232,7 +232,7 @@ export function GlideSettings() {
       </div>
       <label className="flex items-center justify-between gap-3 text-sm">
         <span>Considerar el viento pronosticado</span>
-        <input type="checkbox" checked={settings.glideWind} onChange={(e) => updateSettings({ glideWind: e.target.checked })} className="size-5 accent-accent" />
+        <input type="checkbox" checked={settings.glideWind} onChange={(e) => updateSettings({ glideWind: e.target.checked })} className="switch" />
       </label>
       <p className="text-xs text-muted">Por defecto, un Cessna 172: 9:1 a 65 KIAS. La reserva es la altura con la que quieres llegar sobre el terreno para el circuito; también se exige al cruzar cerros.</p>
     </section>

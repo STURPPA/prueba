@@ -89,19 +89,19 @@ export function AltimeterPanel({ est, onClose }: { est: AltEstimate | null; onCl
       <p className="mb-3 rounded-xl bg-warn/15 p-3 text-sm font-semibold">La altitud que vale para volar es la del altímetro del avión. Esta es solo una referencia.</p>
       <div className="mb-3 grid grid-cols-2 gap-2 text-center">
         <div className="rounded-xl bg-surface-2 p-2">
-          <p className="text-[10px] tracking-wider text-muted uppercase">Altímetro (estimada)</p>
+          <p className="text-[11px] text-muted">Altímetro (estimada)</p>
           <p className="font-mono text-xl font-bold">{est ? ft(est.ft) : "—"}</p>
-          <p className="text-[11px] text-muted">{est ? (est.ref === "std" ? "con 1013" : `con QNH ≈${est.qnhHpa}, ${est.station.ident}`) : "sin estimación"}</p>
+          <p className="text-xs text-muted">{est ? (est.ref === "std" ? "con 1013" : `con QNH ≈${est.qnhHpa}, ${est.station.ident}`) : "sin estimación"}</p>
         </div>
         <div className="rounded-xl bg-surface-2 p-2">
-          <p className="text-[10px] tracking-wider text-muted uppercase">GPS (altura real)</p>
+          <p className="text-[11px] text-muted">GPS (altura real)</p>
           <p className="font-mono text-xl font-bold">{gps != null ? ft(gps) : "—"}</p>
-          <p className="text-[11px] text-muted">{diff == null ? "sobre el nivel del mar" : diff === 0 ? "igual a la estimada" : `${Math.abs(diff)} ft ${diff > 0 ? "más" : "menos"} que la estimada`}</p>
+          <p className="text-xs text-muted">{diff == null ? "sobre el nivel del mar" : diff === 0 ? "igual a la estimada" : `${Math.abs(diff)} ft ${diff > 0 ? "más" : "menos"} que la estimada`}</p>
         </div>
       </div>
       {real && (
         <>
-          <p className="mb-1 text-xs font-semibold text-muted">¿Qué tienes puesto en el altímetro?</p>
+          <p className="mb-1 text-sm font-semibold">¿Qué tienes puesto en el altímetro?</p>
           <div className="mb-3 grid grid-cols-4 gap-1 rounded-xl bg-surface-2 p-1 text-sm font-semibold">
             {REFS.map(([id, label]) => (
               <button key={id} onClick={() => updateSettings({ altRef: id })} aria-pressed={settings.altRef === id}

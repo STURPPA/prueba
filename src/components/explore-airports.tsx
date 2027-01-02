@@ -43,7 +43,7 @@ export function ExploreAirports() {
       {error && <p className="text-sm text-bad">{error}</p>}
       {!airports && !error && <p className="text-sm text-muted">Cargando aeródromos…</p>}
       {airports && q.trim().length < 2 && (
-        <h2 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">
+        <h2 className="mb-2 text-xs font-semibold text-muted">
           {fix ? "Cerca de ti" : "Escribe al menos 2 letras para buscar"}
         </h2>
       )}

@@ -209,7 +209,7 @@ export function OfflinePanel({ onClose, getBounds }: { onClose: () => void; getB
               <Chips value={maxZ} onChange={setMaxZ} options={ZOOMS.map((z) => ({ v: z.z, label: z.label }))} />
               <label className="flex items-center justify-between gap-3">
                 <span>Relieve y vista 3D</span>
-                <input type="checkbox" className="size-5 accent-[var(--color-accent)]" checked={terrain} onChange={(e) => setTerrain(e.target.checked)} />
+                <input type="checkbox" className="switch" checked={terrain} onChange={(e) => setTerrain(e.target.checked)} />
               </label>
               {!area && <p className="text-muted">Arma una ruta o abre este panel desde el mapa para elegir la zona.</p>}
               {est && (

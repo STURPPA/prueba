@@ -103,7 +103,7 @@ function DirectButton({ onClick }: { onClick: () => void }) {
   return (
     <span role="button" tabIndex={0} aria-label="Direct-To"
       onClick={(e) => { e.stopPropagation(); onClick(); }}
-      className="flex min-h-10 items-center rounded-lg bg-route px-3.5 text-sm font-bold text-white active:opacity-80">D→</span>
+      className="flex min-h-10 items-center rounded-lg bg-route px-3.5 text-sm font-bold text-on-route active:opacity-80">D→</span>
   );
 }
 

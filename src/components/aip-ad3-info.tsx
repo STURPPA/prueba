@@ -37,7 +37,7 @@ export function AipAd3Info({ d, at }: { d: AipAd3; at: LatLon }) {
   ];
   return (
     <section>
-      <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Datos del AIP <span className="normal-case tracking-normal">· {d.src ?? "AD 3.1"}{d.page ? `, pág. ${d.page}` : ""}</span></h3>
+      <h3 className="mb-1.5 text-sm font-semibold">Datos del AIP <span className="font-normal text-muted">· {d.src ?? "AD 3.1"}{d.page ? `, pág. ${d.page}` : ""}</span></h3>
       {status && (
         <p className={`mb-1.5 text-sm font-semibold ${st?.kind === "open" || st?.kind === "h24" ? "text-good" : "text-warn"}`}>
           {status}{/HJ/.test(d.hours ?? "") ? " (HJ: de salida a puesta del sol)" : ""}
