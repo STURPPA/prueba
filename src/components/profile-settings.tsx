@@ -7,6 +7,7 @@ import { formatBytes } from "@/lib/offline";
 import { ModeSwitch } from "./welcome";
 import Link from "next/link";
 import { GlideSettings } from "./glide";
+import { PhoneLinkSettings } from "./phone-link";
 
 export function ProfileSettings() {
   const { settings, updateSettings, status } = useNav();
@@ -44,6 +45,7 @@ export function ProfileSettings() {
       </section>
       <GlideSettings />
       {!simMode && <>
+      <PhoneLinkSettings />
       <button onClick={() => setOffline(true)} className="flex w-full items-center justify-between gap-4 rounded-xl bg-surface-2 px-4 py-3 text-left active:bg-surface-3">
         <span>
           <span className="block font-medium">Usar sin conexión</span>

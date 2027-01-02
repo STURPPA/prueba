@@ -4,6 +4,7 @@ import { useNav, useFixAge, FIX_STALE_MS, type GpsStatus } from "./nav-provider"
 import { fmt3, formatEte } from "@/lib/geo";
 import { showCourse } from "@/lib/magnetic";
 import type { AltEstimate } from "@/lib/altimetry";
+import { linkText } from "@/lib/phone-link";
 import { phaseLabel } from "@/lib/flight-stats";
 
 const STATUS: Record<GpsStatus, { label: string; color: string }> = {
@@ -34,12 +35,15 @@ const ft10 = (v: number) => String(Math.round(v / 10) * 10);
 
 /** alt: lo que marcaría el altímetro (estimado). Sin estimación se muestra la altitud del GPS, rotulada como tal. */
 export function InstrumentBar({ alt, onAlt }: { alt: AltEstimate | null; onAlt: () => void }) {
-  const { fix, status, toTarget, target, settings } = useNav();
+  const { fix, status, toTarget, target, settings, link } = useNav();
   const gpsAlt = fix?.altFt != null ? ft10(fix.altFt) : "----";
   const real = !settings.sim && !settings.demo;
   const magnetic = settings.magnetic !== false;
   const course = (d: number | null | undefined) => (d == null || !fix ? d : showCourse(d, fix, magnetic));
-  const s = STATUS[status];
+  // Recibiendo el GPS del iPhone, la barra dice de dónde viene la posición o qué falta para recibirla.
+  const phone = real && status !== "replay" && link?.role === "receive" ? link : null;
+  const waiting = phone != null && phone.state !== "ok";
+  const s = phone ? { label: linkText(phone), color: waiting ? "bg-warn animate-pulse" : status === "ok" ? "bg-good" : STATUS[status].color } : STATUS[status];
   const age = useFixAge();
   const stale = age != null && age * 1000 > FIX_STALE_MS;
   return (
@@ -58,7 +62,8 @@ export function InstrumentBar({ alt, onAlt }: { alt: AltEstimate | null; onAlt: 
       <div className="flex items-center justify-between gap-2 border-t border-line px-3 py-1 text-xs">
         <span className="flex items-center gap-1.5 text-muted">
           <span className={`inline-block size-2 rounded-full ${stale ? "bg-warn animate-pulse" : s.color}`} />
-          {stale ? <span className="font-semibold text-warn">{fix?.estimated ? "Sin señal · estimando desde hace" : "Sin señal · posición de hace"} {formatAge(age!)}</span> : s.label}
+          {stale ? <span className="font-semibold text-warn">{waiting ? s.label : "Sin señal"} · {fix?.estimated ? "estimando desde hace" : "posición de hace"} {formatAge(age!)}</span> : s.label}
+          {real && link?.role === "send" && link.state === "ok" && <span>· {linkText(link)}</span>}
           {!stale && fix?.accuracyM != null && status === "ok" && <span>±{Math.round(fix.accuracyM)} m</span>}
           {!stale && fix?.gsKt != null && <span className="font-semibold">· {phaseLabel(fix.gsKt)}</span>}
         </span>

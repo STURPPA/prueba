@@ -7,6 +7,7 @@ import { cleanTrack, flightStats } from "@/lib/flight-stats";
 import { sampleAt, skipGap } from "@/lib/replay";
 import { sameFlight } from "@/lib/gpx";
 import { nativeTrack, type NativePoint } from "@/lib/native-track";
+import { phoneLink, type LinkInfo, type LinkRole } from "@/lib/phone-link";
 import { filterFix, newFilter } from "@/lib/gps-filter";
 import type { AltRef } from "@/lib/altimetry";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
@@ -163,6 +164,9 @@ type NavState = {
   /** Cambia hora, pausa o velocidad de la repetición. */
   updateReplay: (patch: Partial<Pick<Replay, "t" | "playing" | "speed">>) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  /** Enlace con el GPS del iPhone; null si esta app no lo trae (navegador o versión anterior). */
+  link: LinkInfo | null;
+  setLinkRole: (role: LinkRole) => void;
 };
 
 const NavContext = createContext<NavState | null>(null);
@@ -356,6 +360,17 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     connect();
     return () => { closed = true; clearTimeout(retry); clearTimeout(stale); ws?.close(); };
   }, [hydrated, settings.sim, settings.simUrl, replaying, acceptFix]);
+
+  // Enlace con el GPS del iPhone (app instalada): la app recuerda la elección; aquí se lee su estado.
+  const [link, setLink] = useState<LinkInfo | null>(null);
+  useEffect(() => {
+    if (!hydrated || !phoneLink.available()) return;
+    const read = () => { if (document.visibilityState === "visible") phoneLink.status().then(setLink, () => {}); };
+    read();
+    const t = setInterval(read, 2000);
+    return () => clearInterval(t);
+  }, [hydrated]);
+  const setLinkRole = useCallback((role: LinkRole) => { phoneLink.setRole(role).then(setLink, () => {}); }, []);
 
   // Modo demo: un avión simulado a 105 kt que vira hacia el objetivo activo.
   const targetRef = useRef(target);
@@ -598,6 +613,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     hydrated, setMode, fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
     directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute, updateWaypoint,
     startRecording, stopRecording, deleteFlight, importFlights, replay, startReplay, stopReplay, updateReplay, updateSettings,
+    link, setLinkRole,
   };
 
   return <NavContext.Provider value={value}>{children}</NavContext.Provider>;
