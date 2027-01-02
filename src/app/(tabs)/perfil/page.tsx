@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/page-header";
 import { ProfileSettings } from "@/components/profile-settings";
 
-export const metadata = { title: "Ajustes · Rumbo" };
+export const metadata = { title: "Ajustes · FlyWithFer" };
 
 export default function ProfilePage() {
   return (

@@ -490,7 +490,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     [route],
   );
 
-  // Mientras Rumbo está abierto con GPS o simulador, la pantalla no se apaga: con la pantalla bloqueada
+  // Mientras FlyWithFer está abierto con GPS o simulador, la pantalla no se apaga: con la pantalla bloqueada
   // el navegador deja de dar posiciones y al volver el GPS tarda en recuperarse.
   const keepAwake = hydrated && !replaying && !settings.demo;
   useEffect(() => {
@@ -524,7 +524,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   }, [keepAwake]);
 
   // App de iPad/iPhone: grabación nativa, que sigue con la pantalla bloqueada. Los puntos se recogen cada
-  // 3 s mientras Rumbo está a la vista y apenas vuelve a estarlo.
+  // 3 s mientras FlyWithFer está a la vista y apenas vuelve a estarlo.
   useEffect(() => {
     if (!recordingStart || settings.sim || settings.demo || !nativeTrack.available()) return;
     let alive = true;

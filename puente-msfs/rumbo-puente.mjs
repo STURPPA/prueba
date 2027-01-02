@@ -1,6 +1,6 @@
-// Puente Rumbo ↔ Microsoft Flight Simulator 2020.
-// Lee por SimConnect la posición, altitud, rumbo y velocidad del avión y los envía a Rumbo
-// por WebSocket (ws://<este PC>:8765/sim). Además sirve Rumbo en http://<este PC>:8765
+// Puente FlyWithFer ↔ Microsoft Flight Simulator 2020.
+// Lee por SimConnect la posición, altitud, rumbo y velocidad del avión y los envía a FlyWithFer
+// por WebSocket (ws://<este PC>:8765/sim). Además sirve FlyWithFer en http://<este PC>:8765
 // para abrirlo desde el celular en la misma wifi.
 //
 //   node rumbo-puente.mjs              conecta con el simulador
@@ -31,10 +31,10 @@ process.on("uncaughtException", (e) => {
 const config = existsSync(join(here, "config.json")) ? JSON.parse(readFileSync(join(here, "config.json"), "utf8")) : {};
 const PORT = Number(process.env.PORT || config.puerto || 8765);
 let RUMBO_URL = String(process.env.RUMBO_URL || config.rumboUrl || "").replace(/\/+$/, "");
-// La primera vez, preguntar la dirección de Rumbo (para abrirlo desde el celular) y guardarla.
+// La primera vez, preguntar la dirección de FlyWithFer (para abrirlo desde el celular) y guardarla.
 if (!RUMBO_URL && !config.preguntado && process.stdin.isTTY) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  const ans = (await rl.question("\n  Dirección de tu Rumbo (ej. https://rumbo.vercel.app), o Enter para omitir: ")).trim();
+  const ans = (await rl.question("\n  Dirección de tu FlyWithFer (ej. https://rumbo.vercel.app), o Enter para omitir: ")).trim();
   rl.close();
   RUMBO_URL = ans && !/^https?:\/\//.test(ans) ? `https://${ans}` : ans.replace(/\/+$/, "");
   writeFileSync(join(here, "config.json"), JSON.stringify({ ...config, rumboUrl: RUMBO_URL, preguntado: true }, null, 2));
@@ -44,7 +44,7 @@ const SIMULAR = process.argv.includes("--simular");
 let last = null; // último dato del simulador
 let simState = "esperando"; // esperando | conectado | sin-simulador
 
-// ---------- Servidor web: WebSocket + Rumbo para el celular ----------
+// ---------- Servidor web: WebSocket + FlyWithFer para el celular ----------
 
 const HOP = new Set(["connection", "keep-alive", "transfer-encoding", "content-encoding", "content-length", "upgrade", "host", "strict-transport-security"]);
 
@@ -57,11 +57,11 @@ const server = http.createServer(async (req, res) => {
   if (!RUMBO_URL) {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(`<meta name=viewport content="width=device-width"><body style="font:16px system-ui;background:#0a0e13;color:#e8eef5;padding:24px">
-      <h2>Puente Rumbo · MSFS</h2><p>Simulador: <b>${simState}</b></p>
-      <p>Para abrir Rumbo desde el celular, escribe la dirección de tu Rumbo (la de Vercel) en <code>config.json</code> como <code>"rumboUrl"</code> y reinicia el puente.</p></body>`);
+      <h2>Puente FlyWithFer · MSFS</h2><p>Simulador: <b>${simState}</b></p>
+      <p>Para abrir FlyWithFer desde el celular, escribe la dirección de tu FlyWithFer (la de Vercel) en <code>config.json</code> como <code>"rumboUrl"</code> y reinicia el puente.</p></body>`);
     return;
   }
-  // Atajo: /simulador abre Rumbo con el simulador ya activado.
+  // Atajo: /simulador abre FlyWithFer con el simulador ya activado.
   if (req.url === "/simulador") { res.writeHead(302, { location: "/?sim=1" }); res.end(); return; }
   try {
     const body = req.method === "GET" || req.method === "HEAD" ? undefined : await new Promise((ok) => {
@@ -78,15 +78,15 @@ const server = http.createServer(async (req, res) => {
     res.end(Buffer.from(await up.arrayBuffer()));
   } catch (e) {
     res.writeHead(502, { "content-type": "text/plain; charset=utf-8" });
-    res.end("No se pudo abrir Rumbo desde este PC: " + e.message);
+    res.end("No se pudo abrir FlyWithFer desde este PC: " + e.message);
   }
 });
 
 const wss = new WebSocketServer({ server, path: "/sim" });
 wss.on("connection", (ws, req) => {
-  console.log(`  Rumbo conectado desde ${req.socket.remoteAddress?.replace("::ffff:", "")}`);
+  console.log(`  FlyWithFer conectado desde ${req.socket.remoteAddress?.replace("::ffff:", "")}`);
   if (last) ws.send(JSON.stringify(last));
-  ws.on("close", () => console.log("  Rumbo desconectado"));
+  ws.on("close", () => console.log("  FlyWithFer desconectado"));
 });
 function broadcast(d) {
   last = d;
@@ -96,13 +96,13 @@ function broadcast(d) {
 
 server.listen(PORT, "0.0.0.0", () => {
   const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i && i.family === "IPv4" && !i.internal).map((i) => i.address);
-  console.log("\n  Puente Rumbo · Microsoft Flight Simulator\n");
-  console.log("  En este PC, en Rumbo → Perfil → Flight Simulator: activar (se conecta solo).");
+  console.log("\n  Puente FlyWithFer · Microsoft Flight Simulator\n");
+  console.log("  En este PC, en FlyWithFer → Perfil → Flight Simulator: activar (se conecta solo).");
   if (RUMBO_URL) {
     console.log("  En el celular (misma wifi), abre:");
     for (const ip of ips) console.log(`     http://${ip}:${PORT}/simulador`);
   } else {
-    console.log("  (Para usarlo en el celular, pon la dirección de tu Rumbo en config.json)");
+    console.log("  (Para usarlo en el celular, pon la dirección de tu FlyWithFer en config.json)");
   }
   console.log("");
 });
@@ -116,8 +116,8 @@ async function connectSim() {
   for (;;) {
     let timers = [];
     try {
-      const { recvOpen, handle } = await open("Rumbo", Protocol.KittyHawk);
-      console.log(`  Conectado a ${recvOpen.applicationName}. Enviando datos a Rumbo.`);
+      const { recvOpen, handle } = await open("FlyWithFer", Protocol.KittyHawk);
+      console.log(`  Conectado a ${recvOpen.applicationName}. Enviando datos a FlyWithFer.`);
       simState = "conectado";
       const vars = [
         ["PLANE LATITUDE", "degrees"],
@@ -163,7 +163,7 @@ async function connectSim() {
           lastData = now;
           count++;
           last = { lat, lon, altFt, gsKt, trk: gsKt > 3 ? trk : hdg, hdg, vsFpm, iasKt, onGround, t: now };
-          // A Rumbo, 5 veces por segundo como máximo.
+          // A FlyWithFer, 5 veces por segundo como máximo.
           if (now - lastSent >= 200) { lastSent = now; broadcast(last); }
         } catch (e) {
           if (!readError) console.log("  No se pudieron leer los datos del simulador:", e.message);
@@ -181,7 +181,7 @@ async function connectSim() {
       // Resumen cada 10 s en la ventana y en puente.log.
       timers.push(setInterval(() => {
         const l = last;
-        console.log(`  ${count} datos en 10 s · ${l ? `${l.lat.toFixed(4)}, ${l.lon.toFixed(4)} · ${Math.round(l.altFt)} ft · ${Math.round(l.gsKt)} kt · ${l.onGround ? "en tierra" : "en vuelo"}` : "sin posición"} · ${wss.clients.size} Rumbo conectado(s)`);
+        console.log(`  ${count} datos en 10 s · ${l ? `${l.lat.toFixed(4)}, ${l.lon.toFixed(4)} · ${Math.round(l.altFt)} ft · ${Math.round(l.gsKt)} kt · ${l.onGround ? "en tierra" : "en vuelo"}` : "sin posición"} · ${wss.clients.size} FlyWithFer conectado(s)`);
         count = 0;
       }, 10000));
 

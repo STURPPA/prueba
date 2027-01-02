@@ -1,12 +1,28 @@
-/** Ícono de la app para ImageResponse: avión amarillo sobre rosa de rumbos. */
-export function AppIconArt({ size }: { size: number }) {
+/**
+ * Logo de FlyWithFer: una F hecha de dos alas, con la estela magenta de la ruta, sobre el cielo.
+ * Es un cuadrado a sangre (cada sistema le redondea las esquinas) y el dibujo queda dentro del
+ * círculo central que Android no recorta. Los PNG de ios/App/App/Assets.xcassets salen de aquí.
+ */
+export function Logo({ size, className }: { size: number; className?: string }) {
   return (
-    <div style={{ width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", background: "#0a0e13" }}>
-      <svg width={size * 0.78} height={size * 0.78} viewBox="0 0 24 24">
-        <circle cx="12" cy="12" r="10.5" fill="none" stroke="#3ec7ff" strokeWidth="0.8" />
-        <path d="M12 0.8 13 3.2h-2Z" fill="#e040fb" />
-        <path d="M12 3.5c.8 0 1.2.9 1.2 1.9v4.4l6.3 3.8v1.8l-6.3-1.9v3.7l1.9 1.5v1.4L12 19.4l-3.1.7v-1.4l1.9-1.5v-3.7l-6.3 1.9v-1.8l6.3-3.8V5.4c0-1 .4-1.9 1.2-1.9Z" fill="#ffd60a" />
-      </svg>
-    </div>
+    <svg width={size} height={size} viewBox="0 0 100 100" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="fwf-cielo" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#0a1f5c" />
+          <stop offset="0.6" stopColor="#1f6bff" />
+          <stop offset="1" stopColor="#35d0ff" />
+        </linearGradient>
+      </defs>
+      <rect width="100" height="100" fill="url(#fwf-cielo)" />
+      <g transform="translate(50 50) scale(0.79) translate(-51 -52)">
+        <path d="M25.5 52 30 37C33 27 39 22 49 22H89C81 34 72 39 60 39H51C48 39 46.5 40 45.6 43L44.7 46H72C65 56.5 58 61 48 61H40L39.6 62Z" fill="#fff" />
+        <path d="M25.5 52 39.6 62C36 73 27 81 11 83C19 75 22.5 64 25.5 52Z" fill="#ff5df0" />
+      </g>
+    </svg>
   );
+}
+
+/** Ícono de la app para ImageResponse. */
+export function AppIconArt({ size }: { size: number }) {
+  return <div style={{ width: "100%", height: "100%", display: "flex" }}><Logo size={size} /></div>;
 }

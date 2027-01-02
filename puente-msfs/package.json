@@ -2,7 +2,7 @@
   "name": "rumbo-puente-msfs",
   "version": "1.0.0",
   "private": true,
-  "description": "Puente entre Microsoft Flight Simulator 2020 (SimConnect) y Rumbo",
+  "description": "Puente entre Microsoft Flight Simulator 2020 (SimConnect) y FlyWithFer",
   "type": "module",
   "main": "rumbo-puente.mjs",
   "scripts": { "start": "node rumbo-puente.mjs", "simular": "node rumbo-puente.mjs --simular" },

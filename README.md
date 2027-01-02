@@ -1,4 +1,4 @@
-# Rumbo · Navegación VFR
+# FlyWithFer · Navegación VFR
 
 App web instalable (PWA) de navegación para aviación general, pensada para el teléfono o la tablet en cabina.
 
@@ -27,7 +27,7 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 - **Explorar**: ficha de cada aeródromo con elevación, pistas y frecuencias.
 - **Modo demo** (Perfil) que simula un avión a 105 kt, para probar en tierra. Sin posición previa, la app parte en Tobalaba (SCTB), Santiago.
 - **Calles de rodaje** al acercarse a un aeródromo (desde zoom 12,5): rodajes en amarillo con su letra (negro sobre amarillo, como en las cartas de aeródromo), pistas con su designación y plataformas. Vienen de OpenStreetMap a través de las teselas vectoriales de OpenFreeMap (capa `aeroway`), en todo el mundo y sobre cualquier mapa base. Se incluyen en las descargas sin conexión alrededor de los aeródromos de la ruta. La carta oficial (ADC) sigue en la ficha del aeródromo para comparar.
-- **Aerovías**: al armar una ruta con SID y/o STAR o aproximación, Rumbo busca la ruta por aerovías del AIP (ENR 3, `public/data/aip-airways.json`, generado con `scripts/airways.py`) entre el fin de la SID y el inicio de la llegada, carga la recomendada y en Ruta → «Aerovía» muestra hasta 3 alternativas, bajas o altas (FL245+), o directo. Prefiere seguir por la misma aerovía y descarta desvíos grandes. No considera aún el sentido único ni los niveles de cada tramo.
+- **Aerovías**: al armar una ruta con SID y/o STAR o aproximación, FlyWithFer busca la ruta por aerovías del AIP (ENR 3, `public/data/aip-airways.json`, generado con `scripts/airways.py`) entre el fin de la SID y el inicio de la llegada, carga la recomendada y en Ruta → «Aerovía» muestra hasta 3 alternativas, bajas o altas (FL245+), o directo. Prefiere seguir por la misma aerovía y descarta desvíos grandes. No considera aún el sentido único ni los niveles de cada tramo.
 - **Bienvenida con dos modos**: al abrir por primera vez se elige «Navegación» (vuelo real: GPS, mapas sin conexión, grabar) o «Simulador» (Flight Simulator: posición desde el puente, plan .PLN). Cada modo muestra solo lo suyo; se cambia en Perfil, y se puede pedir que pregunte cada vez.
 - **Cámaras de la DGAC** en la ficha de los aeródromos chilenos que las tienen (última foto de cada cámara, se actualiza cada minuto; tocar para verla en grande). `/api/cams/[icao]` lee la página pública de IFIS y `/api/cams/img` sirve las fotos.
 - **NOTAM sobre el mapa**: al acercarse a un aeródromo se leen sus NOTAM vigentes y los rodajes cerrados se pintan en rojo con «✕», las pistas cerradas en rojo con cruces y las restringidas (precaución, trabajos) en naranja. Tocar un tramo muestra el NOTAM. Se vuelve a consultar cada 5 minutos y las marcas aparecen o se quitan solas según la vigencia. El lector (`src/lib/notam-parse.ts`) entiende formato OACI en inglés y textos en español; no marca NOTAM que solo afectan equipos (ILS, luces, PAPI).
@@ -72,7 +72,7 @@ Los procedimientos (`public/data/aip-procs.json`) y los puntos (`public/data/aip
 ## Microsoft Flight Simulator 2020
 
 - `puente-msfs/` es un programa chico para el PC del simulador (Node.js + [node-simconnect](https://github.com/EvenAR/node-simconnect)). Lee por SimConnect latitud, longitud, altitud, velocidad sobre el suelo, track, rumbo, velocidad vertical e IAS 5 veces por segundo y los envía por WebSocket en `ws://<PC>:8765/sim`.
-- En el mismo PC, Rumbo se conecta a `ws://localhost:8765/sim` (Perfil → «Microsoft Flight Simulator»). En el celular, el puente sirve Rumbo en `http://<IP del PC>:8765/simulador` (hace de intermediario con la dirección de Vercel), porque una página https no puede abrir un WebSocket sin cifrar a otro equipo de la red.
+- En el mismo PC, FlyWithFer se conecta a `ws://localhost:8765/sim` (Perfil → «Microsoft Flight Simulator»). En el celular, el puente sirve FlyWithFer en `http://<IP del PC>:8765/simulador` (hace de intermediario con la dirección de Vercel), porque una página https no puede abrir un WebSocket sin cifrar a otro equipo de la red.
 - `iniciar.bat --simular` manda un avión de prueba sin el simulador.
 - Ruta → «Plan para Flight Simulator (.PLN)» exporta la ruta (con los puntos de SID, STAR e IAC como puntos de usuario) para cargarla en el planificador del simulador.
 - Perfil ofrece `public/puente-msfs.zip`; regenerarlo con `npm run puente:zip` al cambiar el puente.

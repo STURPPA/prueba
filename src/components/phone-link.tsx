@@ -27,9 +27,9 @@ export function PhoneLinkSettings() {
       </div>
       <p className="text-xs text-muted">
         {link.role === "send"
-          ? "Este equipo manda su GPS al iPad, también con la pantalla bloqueada. No cierres Rumbo deslizándola hacia arriba. Gasta más batería."
+          ? "Este equipo manda su GPS al iPad, también con la pantalla bloqueada. No cierres FlyWithFer deslizándola hacia arriba. Gasta más batería."
           : link.role === "receive"
-            ? "El mapa usa solo el GPS del iPhone. En el iPhone, abre Rumbo y elige «Enviar»."
+            ? "El mapa usa solo el GPS del iPhone. En el iPhone, abre FlyWithFer y elige «Enviar»."
             : "Para un iPad sin GPS: elige «Enviar» en el iPhone y «Recibir» en el iPad. Ambos necesitan la app instalada."}
         {" "}Va por Bluetooth, así que no usa internet y puedes compartir el Wi‑Fi del iPhone a la vez.
       </p>

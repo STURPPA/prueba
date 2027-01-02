@@ -1,4 +1,4 @@
-// Pide METAR/TAF/NOTAM al servidor de Rumbo. Si el servidor no logró traer los NOTAM de un
+// Pide METAR/TAF/NOTAM al servidor de FlyWithFer. Si el servidor no logró traer los NOTAM de un
 // aeródromo chileno, los pide a IFIS desde el propio equipo (que normalmente está en Chile).
 import type { AeroData } from "@/app/api/aero/[icao]/route";
 import { ifisUrl, parseIfis } from "@/lib/notam-ifis";

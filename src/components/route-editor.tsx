@@ -657,7 +657,7 @@ function ShareRoute({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-semibold">Enviar ruta al celular</h2>
           <button onClick={onClose} className="rounded-full bg-surface-2 p-2 text-muted" aria-label="Cerrar"><IconClose width={18} height={18} /></button>
         </div>
-        <p className="mb-3 text-sm text-muted">Escanea el código con la cámara del teléfono. La ruta se abre en Rumbo y queda guardada allí, también sin conexión.</p>
+        <p className="mb-3 text-sm text-muted">Escanea el código con la cámara del teléfono. La ruta se abre en FlyWithFer y queda guardada allí, también sin conexión.</p>
         <div className="mb-3 flex justify-center rounded-xl bg-white p-3">
           {/* eslint-disable-next-line @next/next/no-img-element -- QR generado como data URL */}
           {qr ? <img src={qr} alt="Código QR de la ruta" width={240} height={240} /> : <div className="size-60" />}
@@ -666,7 +666,7 @@ function ShareRoute({ onClose }: { onClose: () => void }) {
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={() => navigator.clipboard?.writeText(url).then(() => setCopied(true))}>{copied ? "Copiado ✓" : "Copiar enlace"}</Button>
           {canShare ? (
-            <Button variant="route" onClick={() => navigator.share({ title: "Ruta Rumbo", url }).catch(() => {})}>Compartir…</Button>
+            <Button variant="route" onClick={() => navigator.share({ title: "Ruta FlyWithFer", url }).catch(() => {})}>Compartir…</Button>
           ) : (
             <Button variant="route" onClick={onClose}>Listo</Button>
           )}

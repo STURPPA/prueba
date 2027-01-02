@@ -11,7 +11,7 @@ public struct CapacitorView: UIViewControllerRepresentable {
     public func updateUIViewController(_ vc: CAPBridgeViewController, context: Context) {}
 }
 
-/// Pantalla principal de la app: la Rumbo web dentro de un WKWebView, con dos agregados nativos.
+/// Pantalla principal de la app: la FlyWithFer web dentro de un WKWebView, con dos agregados nativos.
 class RumboViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(RumboLoginPlugin())
@@ -63,7 +63,7 @@ class RumboViewController: CAPBridgeViewController {
           cap.nativePromise("Geolocation", "getCurrentPosition", opts(o))
             .then(function (p) { ok && ok(pos(p)); }, function (e) { fail && fail(err(e)); });
         },
-        // El seguimiento continuo usa el GPS propio de Rumbo (RumboTrack.watch): configurado para avión,
+        // El seguimiento continuo usa el GPS propio de FlyWithFer (RumboTrack.watch): configurado para avión,
         // sin pausas automáticas de iOS y sin tiempo límite que corte el seguimiento si tarda en haber señal.
         watchPosition: function (ok, fail, o) {
           var id = ++seq;
@@ -85,7 +85,7 @@ class RumboViewController: CAPBridgeViewController {
     """
 }
 
-/// Rumbo pide usuario y contraseña (autenticación básica). WKWebView no muestra esa ventana por sí solo,
+/// FlyWithFer pide usuario y contraseña (autenticación básica). WKWebView no muestra esa ventana por sí solo,
 /// así que la mostramos aquí y guardamos los datos en el llavero del iPad para no volver a pedirlos.
 @objc(RumboLoginPlugin)
 class RumboLoginPlugin: CAPPlugin, CAPBridgedPlugin {
@@ -121,7 +121,7 @@ class RumboLoginPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func ask(space: URLProtectionSpace, wrong: Bool) {
         let alert = UIAlertController(
-            title: "Entrar a Rumbo",
+            title: "Entrar a FlyWithFer",
             message: wrong ? "Usuario o contraseña incorrectos. Inténtalo de nuevo." : "Escribe tu usuario y contraseña. Solo se piden una vez.",
             preferredStyle: .alert
         )
@@ -157,7 +157,7 @@ class RumboLoginPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// GPS nativo de Rumbo, para dos cosas:
+/// GPS nativo de FlyWithFer, para dos cosas:
 /// - watch/clearWatch: la posición en vivo para el mapa. Reemplaza al plugin Geolocation de Capacitor, que
 ///   cortaba el seguimiento para siempre si la primera posición tardaba más de 20 s (por ejemplo dentro de
 ///   un hangar) y dejaba que iOS pausara el GPS por su cuenta.

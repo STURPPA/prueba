@@ -25,7 +25,7 @@ const fileName = (f: Flight) => `vuelo-${new Date(f.start).toISOString().slice(0
 async function shareFlight(f: Flight): Promise<string | null> {
   const gpx = toGpx(f);
   const name = fileName(f);
-  const title = `Vuelo Rumbo ${new Date(f.start).toLocaleString("es")}`;
+  const title = `Vuelo FlyWithFer ${new Date(f.start).toLocaleString("es")}`;
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.share) {
     try {
@@ -165,7 +165,7 @@ export function FlightLog() {
             <p className="mb-3 text-sm text-muted">
               {native
                 ? "Puedes bloquear la pantalla o cambiar de app: sigue grabando (verás el indicador azul de ubicación)."
-                : "Deja Rumbo abierta y la pantalla encendida: si la bloqueas o cambias de app, la grabación se pausa."}
+                : "Deja FlyWithFer abierta y la pantalla encendida: si la bloqueas o cambias de app, la grabación se pausa."}
             </p>
             <Button variant="danger" className="w-full" onClick={stopRecording}>Detener y guardar</Button>
           </>

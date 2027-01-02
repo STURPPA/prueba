@@ -1,4 +1,4 @@
-// Exporta la ruta de Rumbo como plan de vuelo .PLN de Microsoft Flight Simulator 2020.
+// Exporta la ruta de FlyWithFer como plan de vuelo .PLN de Microsoft Flight Simulator 2020.
 import type { Waypoint } from "@/components/nav-provider";
 import { loadAllAirports } from "./airports";
 import { pointCruise } from "./leg-alt";
@@ -71,7 +71,7 @@ export async function buildPln(route: Waypoint[], cruiseFt: number): Promise<{ n
         <DepartureLLA>${lla(first.lat, first.lon, dep?.elevFt ?? 0)}</DepartureLLA>
         <DestinationID>${xml(destId)}</DestinationID>
         <DestinationLLA>${lla(last.lat, last.lon, dest?.elevFt ?? 0)}</DestinationLLA>
-        <Descr>${xml(depId)}, ${xml(destId)} · Rumbo</Descr>
+        <Descr>${xml(depId)}, ${xml(destId)} · FlyWithFer</Descr>
         <DepartureName>${xml(depName)}</DepartureName>
         <DestinationName>${xml(destName)}</DestinationName>
         <AppVersion>

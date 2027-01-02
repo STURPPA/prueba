@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useNav, type AppMode } from "./nav-provider";
-import { IconPlane } from "./icons";
+import { Logo } from "./app-icon";
 
 const chosenThisSession = () => {
   try { return sessionStorage.getItem("rumbo.modeChosen") === "1"; } catch { return false; }
@@ -28,10 +28,8 @@ export function Welcome() {
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-bg/95 p-5 backdrop-blur">
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
-          <div className="mx-auto mb-3 flex size-16 items-center justify-center rounded-2xl border border-accent/40 bg-surface">
-            <IconPlane width={34} height={34} className="text-[#ffd60a]" />
-          </div>
-          <h1 className="text-2xl font-bold">Bienvenido a Rumbo</h1>
+          <Logo size={80} className="mx-auto mb-3 rounded-[22%] shadow-lg" />
+          <h1 className="text-2xl font-bold">Bienvenido a FlyWithFer</h1>
           <p className="mt-1 text-sm text-muted">¿Cómo vas a volar hoy?</p>
         </div>
 

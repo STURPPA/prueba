@@ -14,11 +14,11 @@ export function toGpx(f: { start: number; points: Pt[] }) {
     .map(([lon, lat, alt, t]) =>
       `<trkpt lat="${lat}" lon="${lon}">${alt != null ? `<ele>${(alt / FT_PER_M).toFixed(1)}</ele>` : ""}<time>${new Date(t).toISOString()}</time></trkpt>`)
     .join("");
-  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="Rumbo" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Vuelo ${new Date(f.start).toLocaleString("es")}</name><trkseg>${pts}</trkseg></trk></gpx>`;
+  return `<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="FlyWithFer" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Vuelo ${new Date(f.start).toLocaleString("es")}</name><trkseg>${pts}</trkseg></trk></gpx>`;
 }
 
 /**
- * Lee los vuelos de un GPX (de Rumbo o de otras apps: Garmin, ForeFlight, SkyDemon…).
+ * Lee los vuelos de un GPX (de FlyWithFer o de otras apps: Garmin, ForeFlight, SkyDemon…).
  * Cada <trk> es un vuelo; los puntos sin hora se ignoran porque sin hora no hay vuelo que repetir.
  * Acepta también el GPX pegado dentro de un mensaje (texto antes o después).
  */

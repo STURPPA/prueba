@@ -1,6 +1,6 @@
 @echo off
 setlocal
-title Puente Rumbo - Flight Simulator
+title Puente FlyWithFer - Flight Simulator
 rem Siempre trabajar en la carpeta de este archivo (aunque tenga espacios).
 cd /d "%~dp0"
 

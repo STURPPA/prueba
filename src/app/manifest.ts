@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Rumbo · Navegación VFR",
-    short_name: "Rumbo",
+    name: "FlyWithFer · Navegación VFR",
+    short_name: "FlyWithFer",
     description: "Navegación para aviación general",
     start_url: "/",
     display: "standalone",
