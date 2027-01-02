@@ -3,6 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { WindProfilesResponse } from "@/app/api/winds/route";
 import type { SigmetResponse } from "@/app/api/sigmet/route";
+import type { GametResponse } from "@/app/api/gamet/route";
+import { nativeGet } from "@/lib/aero-client";
+import { GAMET_FILE, gametProfiles, parseGametFile, zoneName, type Gamet, type GametWind } from "@/lib/gamet";
 import { adviseAltitude, evaluate, type AdviceInput, type AltOption } from "@/lib/alt-advice";
 import { loadAirwayLimits } from "@/lib/airways";
 import { distanceNm, type LatLon } from "@/lib/geo";
@@ -16,13 +19,23 @@ import { zoneLimits } from "@/lib/zone-limits";
 import { useNav, type Waypoint } from "./nav-provider";
 import { useOverlays } from "./overlays-provider";
 
-/** Sitio oficial de meteorología aeronáutica (AIP Chile GEN 3.5). No se puede leer desde la app: pide verificar el navegador. */
-export const GAMET_URL = "http://metaer.meteochile.gob.cl";
+/** Página de meteorología aeronáutica de MeteoChile. */
+export const GAMET_URL = "https://www.meteochile.gob.cl/PortalDMC-web/metaer/home.xhtml";
 const AVOID = new Set(["Zonas Prohibidas", "Zonas Restringidas", "Zonas Peligrosas"]);
 
-type Loaded = { key: string; profiles: WindProfile[]; source: string; sigmets: Sigmet[] | null; depart: number };
+export type WindSource = "gamet" | "modelo";
+type Loaded = {
+  key: string; sigmets: Sigmet[] | null; depart: number;
+  model: WindProfile[]; modelSource: string;
+  /** Viento del GAMET donde vale (y del modelo en lo demás); null si no cubre la ruta. */
+  gamet: GametWind | null;
+  /** MeteoChile respondió (aunque no cubra la ruta). */
+  gametOk: boolean;
+};
 export type RouteWinds = {
-  data: Loaded | null; loading: boolean; error: string | null;
+  data: (Loaded & { profiles: WindProfile[] }) | null;
+  /** Con qué viento se calcula. */
+  using: WindSource; setUsing: (s: WindSource) => void; loading: boolean; error: string | null;
   hour: number; setHour: (h: number) => void; load: () => void;
 };
 
@@ -40,12 +53,26 @@ async function fetchWind(points: LatLon[], hour: number, hours: number): Promise
   return { source: WIND_SOURCE, profiles };
 }
 
-/** Viento por altura a lo largo de la ruta y SIGMET vigentes. Se pide solo al tocar el botón. */
+/** GAMET por el servidor; si MeteoChile no le responde, la app de iPad/iPhone lo pide directo. */
+async function fetchGamet(): Promise<Gamet[] | null> {
+  try {
+    const j = (await (await fetch("/api/gamet")).json()) as GametResponse;
+    if (j.gamets?.length) return j.gamets;
+  } catch { /* se prueba directo */ }
+  try {
+    const r = await nativeGet()?.(GAMET_FILE);
+    if (r && r.status < 400) return parseGametFile(String(r.data ?? ""), Date.now());
+  } catch { /* sin GAMET: queda el modelo */ }
+  return null;
+}
+
+/** Viento por altura a lo largo de la ruta (GAMET y modelo) y SIGMET vigentes. Se pide solo al tocar el botón. */
 export function useRouteWinds(route: Waypoint[], tas: number): RouteWinds {
   const [data, setData] = useState<Loaded | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hour, setHour] = useState(0);
+  const [pick, setPick] = useState<WindSource>("gamet");
   // La altitud no entra en la clave: el pronóstico trae todas.
   const key = `${route.map((w) => `${w.lat.toFixed(3)},${w.lon.toFixed(3)}`).join(";")}|${hour}|${tas}`;
   const load = async () => {
@@ -54,19 +81,31 @@ export function useRouteWinds(route: Waypoint[], tas: number): RouteWinds {
     setError(null);
     try {
       const total = route.reduce((s, w, i) => s + (i ? distanceNm(route[i - 1], w) : 0), 0);
-      const [wind, sig] = await Promise.all([
-        fetchWind(windPoints(route), hour, hoursFor(total / tas)),
+      const points = windPoints(route), eetH = total / tas;
+      const [wind, gamets, sig] = await Promise.all([
+        fetchWind(points, hour, hoursFor(eetH)).catch(() => null),
+        fetchGamet(),
         fetch("/api/sigmet").then((r) => r.json() as Promise<SigmetResponse>).catch(() => ({ sigmets: null })),
       ]);
-      setData({ key, ...wind, sigmets: sig.sigmets, depart: departureMs(Date.now(), hour) });
+      const depart = departureMs(Date.now(), hour);
+      const g = gametProfiles(gamets ?? [], wind?.profiles ?? [], points, depart, eetH);
+      // Sin modelo, el GAMET solo sirve si hay viento en toda la ruta.
+      const gamet = g.cover > 0 && (wind || g.profiles.length === points.length) ? g : null;
+      if (!wind && !gamet) throw new Error("sin viento");
+      setData({ key, model: wind?.profiles ?? [], modelSource: wind?.source ?? "", gamet, gametOk: !!gamets, sigmets: sig.sigmets, depart });
     } catch {
-      setError("No se pudo obtener el pronóstico de viento (sin conexión, o se agotó el cupo diario de Open-Meteo).");
+      setError("No se pudo obtener el viento: ni el GAMET cubre todo el vuelo ni respondió Open-Meteo (sin conexión o sin cupo diario).");
     } finally {
       setLoading(false);
     }
   };
   // Si cambia la ruta, la TAS o la hora, el pronóstico deja de valer.
-  return { data: data?.key === key ? data : null, loading, error, hour, setHour, load };
+  const cur = data?.key === key ? data : null;
+  const using: WindSource = cur && (!cur.gamet || (pick === "modelo" && cur.model.length)) ? "modelo" : "gamet";
+  return {
+    data: useMemo(() => (cur ? { ...cur, profiles: using === "gamet" ? cur.gamet!.profiles : cur.model } : null), [cur, using]),
+    using, setUsing: setPick, loading, error, hour, setHour, load,
+  };
 }
 
 const fmtH = (hours: number) => { const m = Math.round(hours * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`; };
@@ -128,6 +167,11 @@ export function AltAdvice({ wind, legAlt, terrain, vfr, tas, depElevFt, destElev
   }, [data, terrain, route, hasAwy, awyLim, tas, vfr, legAlt, depElevFt, destElevFt, maxFt, zones]);
   const advice = useMemo(() => (input ? adviseAltitude(input) : null), [input]);
   const now = useMemo(() => (input ? evaluate(input, legAlt) : null), [input, legAlt]);
+  // Lo mismo con la otra fuente, para comparar GAMET y modelo altitud por altitud.
+  const both = !!data?.gamet && data.model.length > 0;
+  const other = useMemo((): AdviceInput | null => (input && data?.gamet && data.model.length
+    ? { ...input, profiles: input.profiles === data.model ? data.gamet.profiles : data.model } : null), [input, data]);
+  const otherAdvice = useMemo(() => (other ? adviseAltitude(other) : null), [other]);
 
   if (!data) return null;
   if (!input) return <p className="mt-2 text-xs text-muted">Calculando el terreno para comparar altitudes…</p>;
@@ -141,11 +185,24 @@ export function AltAdvice({ wind, legAlt, terrain, vfr, tas, depElevFt, destElev
   });
   const sigmets = [...new Map(input.sigmets.flat().map((s) => [`${s.id}${s.from}`, s])).values()];
   const hhmm = (t: number) => `${new Date(t).toISOString().slice(11, 16)}Z`;
+  const NAME = { gamet: "GAMET", modelo: "modelo" } as const;
+  const otherName = NAME[wind.using === "gamet" ? "modelo" : "gamet"];
+  const otherBest = otherAdvice?.options[otherAdvice.best];
+  const agree = otherBest && otherBest.alt.join() === best.alt.join();
+  const gamets = data.gamet?.used ?? [];
 
   return (
     <div className="mt-3 space-y-2" data-testid="alt-advice">
+      {both && (
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-surface p-1 text-xs font-semibold" role="group" aria-label="Viento para calcular">
+          {(["gamet", "modelo"] as const).map((k) => (
+            <button key={k} onClick={() => wind.setUsing(k)} aria-pressed={wind.using === k}
+              className={`min-h-10 rounded-md px-1 ${wind.using === k ? "bg-surface-2 text-text shadow" : "text-muted"}`}>{k === "gamet" ? "Viento del GAMET" : "Viento del modelo"}</button>
+          ))}
+        </div>
+      )}
       <div className="rounded-lg bg-good/10 px-2.5 py-2">
-        <p className="text-xs text-muted">Altitud recomendada</p>
+        <p className="text-xs text-muted">Altitud recomendada con el {wind.using === "gamet" ? "GAMET" : "modelo"}</p>
         <p className="font-mono text-lg leading-tight font-bold">{range(best)}</p>
         <p className="text-xs">
           {fmtH(best.hours)} de vuelo, {windText(best.tail)}.
@@ -156,12 +213,16 @@ export function AltAdvice({ wind, legAlt, terrain, vfr, tas, depElevFt, destElev
             : now && saved <= -1 ? ` Toma ${-saved} min más que tu altitud actual.` : " Prácticamente el mismo tiempo que tu altitud actual."}
         </p>
         <p className="text-xs"><Flags o={best} vfr={vfr} maxFt={maxFt} /></p>
+        {otherBest && (agree
+          ? <p className="mt-1 text-xs text-good">El {otherName} recomienda la misma altitud.</p>
+          : <p className="mt-1 text-xs text-warn">El {otherName} recomienda {range(otherBest)}: compara los tiempos abajo.</p>)}
         {best.sigmets.length > 0 && <p className="mt-1 text-xs font-semibold text-bad">Ninguna altitud hasta tu máxima evita el SIGMET: revisa otra ruta u otra hora.</p>}
       </div>
       <ul className="space-y-1">
         {[...advice.options].reverse().map((o) => {
           const cur = same(o), rec = o === best;
           const diff = Math.round((o.hours - best.hours) * 60);
+          const alt = other ? evaluate(other, o.alt) : null;
           return (
             <li key={o.alt.join()} className={`flex items-center gap-2 rounded-lg bg-surface px-2.5 py-2 text-xs ${rec ? "ring-1 ring-good" : ""}`}>
               <span className="min-w-0 flex-1">
@@ -170,7 +231,7 @@ export function AltAdvice({ wind, legAlt, terrain, vfr, tas, depElevFt, destElev
                   <span className="font-mono">{fmtH(o.hours)}</span>
                   <span className="text-muted">{rec ? "recomendada" : diff === 0 ? "mismo tiempo" : `${diff > 0 ? "+" : "−"}${Math.abs(diff)} min`}</span>
                 </span>
-                <span className="block text-muted">{windText(o.tail)}</span>
+                <span className="block text-muted">{windText(o.tail)}{alt ? ` · con el ${otherName}: ${fmtH(alt.hours)}, ${windText(alt.tail)}` : ""}</span>
                 <Flags o={o} vfr={vfr} maxFt={maxFt} />
               </span>
               {cur ? <span className="px-2 font-semibold text-good">En uso</span>
@@ -191,10 +252,31 @@ export function AltAdvice({ wind, legAlt, terrain, vfr, tas, depElevFt, destElev
           ))}
         </details>
       )}
+      {gamets.length > 0 && (
+        <details className="rounded-lg bg-surface px-2.5 py-2 text-xs">
+          <summary className="cursor-pointer font-semibold">GAMET en la ruta: {gamets.map((g) => `${g.fir} (hasta ${hhmm(g.to)})`).join(", ")}</summary>
+          {gamets.map((g) => (
+            <div key={`${g.office}${g.from}`} className="mt-2">
+              <p className="font-semibold">FIR {g.fir} · {hhmm(g.from)}–{hhmm(g.to)}</p>
+              <p><span className="text-muted">{data.gamet!.zones.filter((x) => x.g === g).length > 1 ? "Zonas usadas" : "Zona usada"} en tu ruta (de {g.zones.length}):</span> <span className="font-mono">{data.gamet!.zones.filter((x) => x.g === g).map((x) => zoneName(x.z)).join("; ")}</span></p>
+              {g.hazards.map((h, i) => <p key={i}><span className="text-muted">{h.label}:</span> <span className="font-mono">{h.text}</span></p>)}
+              {g.fzlvl && <p><span className="text-muted">Nivel de 0 °C:</span> <span className="font-mono">{g.fzlvl}</span></p>}
+              <details className="mt-1">
+                <summary className="cursor-pointer text-accent">Texto completo</summary>
+                <p className="font-mono break-words text-muted">{g.raw}</p>
+              </details>
+            </div>
+          ))}
+        </details>
+      )}
+      {!data.gamet && <p className="text-xs text-warn">{data.gametOk ? "El GAMET vigente no cubre este vuelo (vale unas 6 horas): se usó solo el modelo." : "MeteoChile no respondió: se usó solo el modelo."}</p>}
+      {data.gamet && data.gamet.cover < 1 && wind.using === "gamet" && <p className="text-xs text-warn">El GAMET cubre cerca del {Math.round(data.gamet.cover * 100)} % del vuelo; {both ? "lo demás (otra hora o lugar) va con el modelo." : "vence antes de que llegues, y para el resto se usó el mismo viento. Vuelve a calcular cuando salga el próximo."}</p>}
+      {data.gamet && !both && <p className="text-xs text-warn">Open-Meteo no respondió: solo hay GAMET, sin nubes ni hielo por altitud.</p>}
       {data.sigmets == null && <p className="text-xs text-warn">No se pudieron consultar los SIGMET: revísalos aparte.</p>}
       <p className="text-xs text-muted">
-        Calculado con el modelo {data.source}, no con el GAMET. Supone la misma TAS a toda altitud e incluye el ascenso. Hielo y nubes salen del modelo; los SIGMET, de la red OACI vía NOAA.
-        {" "}Antes de salir confirma con el <a href={GAMET_URL} target="_blank" rel="noreferrer" className="font-semibold text-accent">GAMET de MeteoChile</a>.
+        {data.gamet ? "La app elige sola la zona del GAMET más cercana a cada parte de la ruta. " : ""}Supone la misma TAS a toda altitud e incluye el ascenso.
+        {" "}Fuentes: {data.gamet ? "GAMET de MeteoChile" : ""}{both ? ", " : ""}{data.model.length ? `modelo ${data.modelSource} (también hielo y nubes)` : ""}, SIGMET vía NOAA. Los peligros del GAMET se muestran, pero no cambian la recomendación: léelos.
+        {" "}<a href={GAMET_URL} target="_blank" rel="noreferrer" className="font-semibold text-accent">Ver en MeteoChile</a>.
       </p>
     </div>
   );

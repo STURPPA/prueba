@@ -6,7 +6,7 @@ import { ifisUrl, parseIfis } from "@/lib/notam-ifis";
 type Cap = { isNativePlatform?: () => boolean; nativePromise?: (plugin: string, method: string, opts?: object) => Promise<unknown> };
 
 /** En la app de iPad/iPhone: GET por la red nativa (plugin CapacitorHttp), sin la restricción CORS del navegador. */
-function nativeGet(): ((url: string) => Promise<{ status: number; data: unknown }>) | null {
+export function nativeGet(): ((url: string) => Promise<{ status: number; data: unknown }>) | null {
   const c = (window as unknown as { Capacitor?: Cap }).Capacitor;
   if (!c?.isNativePlatform?.() || !c.nativePromise) return null;
   return (url) => c.nativePromise!("CapacitorHttp", "request", { url, method: "GET", responseType: "text", connectTimeout: 10000, readTimeout: 10000 }) as Promise<{ status: number; data: unknown }>;
