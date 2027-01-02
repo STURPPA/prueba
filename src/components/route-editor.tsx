@@ -20,12 +20,13 @@ import { useOverlays, useRouteZones } from "./overlays-provider";
 import { openProcPicker, useAerodromeProcs } from "./proc-picker";
 import { Button } from "./sheet";
 import { chooseAirway, setAirwayLevel, useAirwayState } from "./airway-auto";
-import { IconChart, IconClose, IconCloud, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
+import { IconChart, IconClose, IconCloud, IconCrosshair, IconDown, IconSearch, IconTrash, IconUp } from "./icons";
 import { CatBadge, flightCatOf, useAero } from "./aero-info";
 import { BestRunwayLine } from "./runway-wind";
 import { DaylightCheck } from "./sun-info";
 import { FlightPlanPanel } from "./flight-plan";
 import { RouteFuelList } from "./route-fuel";
+import { isFlying } from "@/lib/route-follow";
 import type { Waypoint } from "./nav-provider";
 
 const fmtTime = (hours: number) => {
@@ -35,7 +36,7 @@ const fmtTime = (hours: number) => {
 
 /** Editor de ruta: buscar y añadir puntos, tabla de tramos y compartir al celular. */
 export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => void; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
-  const { route, target, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo, updateWaypoint } = useNav();
+  const { route, fix, activeIdx, startFromHere, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo, updateWaypoint } = useNav();
   const [q, setQ] = useState("");
   const { airports } = useAirports(q.trim().length >= 2);
   const [sharing, setSharing] = useState(false);
@@ -102,7 +103,6 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
   const windTime = wind.data && windLegs.every((x, i) => i === 0 || x?.gs)
     ? legs.reduce((s, l, i) => s + (l ? l.dist / windLegs[i]!.gs! : 0), 0)
     : null;
-  const activeIdx = target ? route.findIndex((w) => w.id === target.id) : -1;
 
   return (
     <div className="space-y-3">
@@ -144,6 +144,9 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           <p>1. Escribe arriba el aeródromo de salida (por ejemplo SCTB).</p>
           <p>2. Añade el destino. También puedes tocar el mapa y elegir «Añadir a ruta».</p>
           <p>3. Elige SID, llegada y aerovía si quieres, y toca «Navegar ruta».</p>
+          {fix && (isFlying(fix)
+            ? <p className="mt-2 text-text">Vas en vuelo: pon solo el destino y la ruta parte desde tu posición.</p>
+            : <Button className="mt-3 w-full" onClick={startFromHere}><IconCrosshair width={18} height={18} /> Partir desde mi posición</Button>)}
         </div>
       ) : (
         <>
@@ -165,16 +168,19 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="route" className="min-h-12 text-base" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : 0); onNavigate?.(); }}>
+            <Button variant="route" className="min-h-12 text-base" onClick={() => { activateRoute(activeIdx > 0 ? activeIdx : undefined); onNavigate?.(); }}>
               {activeIdx >= 0 ? "Seguir ruta" : "Navegar ruta"}
             </Button>
             <Button className="min-h-12" onClick={() => setSharing(true)}>Enviar al celular</Button>
+            {fix && !route[0].here && activeIdx < 0 && (
+              <Button className="col-span-2" onClick={startFromHere}><IconCrosshair width={18} height={18} /> Partir desde mi posición</Button>
+            )}
           </div>
 
           <ol className="overflow-hidden rounded-2xl bg-surface-2">
             {route.map((w, i) => (
               // La línea magenta une los puntos como en el mapa; parte en el primero y termina en el último.
-              <li key={w.id} className={`relative before:absolute before:left-[23px] before:w-[3px] before:bg-route/45 ${
+              <li key={w.id} className={`relative before:absolute before:left-[23px] before:w-[3px] ${i < activeIdx ? "before:bg-muted/40" : "before:bg-route/45"} ${
                 route.length < 2 ? "before:hidden" : i === 0 ? "before:top-7 before:bottom-0" : i === route.length - 1 ? "before:top-0 before:bottom-7" : "before:inset-y-0"}`}>
                 {legs[i] && (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 pt-0.5 pb-1 pl-12 font-mono text-[13px] text-muted">
@@ -206,11 +212,12 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                   </div>
                 )}
                 <div className={`flex min-h-14 items-center gap-1 px-3 py-1.5 ${i === activeIdx ? "bg-route/15" : ""}`}>
-                  <span className="relative mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-route text-xs font-bold text-on-route">{i + 1}</span>
-                  <button className="min-w-0 flex-1 text-left" onClick={() => { activateRoute(i); onNavigate?.(); }} title="Navegar desde aquí">
+                  <span className={`relative mr-1.5 flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i < activeIdx ? "bg-surface-3 text-good" : "bg-route text-on-route"}`}>{i < activeIdx ? "✓" : i + 1}</span>
+                  <button className={`min-w-0 flex-1 text-left ${i < activeIdx ? "opacity-60" : ""}`} onClick={() => { activateRoute(i); onNavigate?.(); }} title="Navegar desde aquí">
                     <span className="block truncate font-mono text-[17px] leading-tight font-semibold">{w.ident ?? w.name}</span>
                     {w.ident && w.name !== w.ident && <span className="block truncate text-xs text-muted">{w.name}</span>}
                     {w.note && <span className="block truncate font-mono text-xs text-warn">{w.note}</span>}
+                    {activeIdx >= 0 && i <= activeIdx && <span className={`block text-xs ${i === activeIdx ? "font-semibold text-route" : "text-muted"}`}>{i === activeIdx ? "Activo" : i === 0 ? "Salida" : "Volado"}</span>}
                   </button>
                   <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-surface-3 disabled:opacity-30" disabled={i === 0} onClick={() => moveInRoute(w.id, -1)} aria-label="Subir"><IconUp width={20} height={20} /></button>
                   <button className="flex size-10 items-center justify-center rounded-lg text-muted active:bg-surface-3 disabled:opacity-30" disabled={i === route.length - 1} onClick={() => moveInRoute(w.id, 1)} aria-label="Bajar"><IconDown width={20} height={20} /></button>
@@ -237,14 +244,14 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
             {route.length > 1 && settings.mode === "sim" && (
               <Button className="col-span-2" onClick={() => import("@/lib/pln").then((m) => m.downloadPln(route, settings.plannedAltFt || 4500)).catch(() => {})}>Plan para Flight Simulator (.PLN)</Button>
             )}
-            <Button onClick={() => replaceRoute(reverseRoute(route))}>Invertir ruta</Button>
+            <Button onClick={() => replaceRoute(reverseRoute(route), { rejoin: true })}>Invertir ruta</Button>
             <Button variant="danger" onClick={() => { if (activeIdx >= 0) directTo(null); clearRoute(); }}>Borrar ruta</Button>
           </div>
           <p className="text-xs text-muted">
             {magnetic ? "Rumbos magnéticos (°M, declinación WMM2025)" : "Rumbos verdaderos (°T)"}{wind.data ? ", con el viento pronosticado" : ", sin viento"}.
             {settings.autoAlt !== false
               ? " AUTO = altitud calculada para cada tramo; escribe otra en la casilla para fijarla a mano."
-              : ` ALT de cada tramo: vacío = altitud de crucero (${plannedAlt} ft).`} Al navegar, al llegar a 1 nm de un punto pasa al siguiente.
+              : ` ALT de cada tramo: vacío = altitud de crucero (${plannedAlt} ft).`} Al navegar, pasa al punto siguiente cuando llegas a 1 nm, cuando lo dejas al través o cuando viras antes hacia el que sigue. Toca un punto para ir directo a él.
           </p>
         </>
       )}
@@ -255,7 +262,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
 
 /** Salida y destino con su categoría de vuelo y atajos a Clima y Cartas (un toque desde la ruta). */
 function EndpointCards({ route, onOpenAirport }: { route: Waypoint[]; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
-  const dep = route.find((w) => w.ident && !w.proc) ?? route[0];
+  const dep = route[0].here ? route[0] : route.find((w) => w.ident && !w.proc) ?? route[0];
   const dest = route.length > 1 ? [...route].reverse().find((w) => w.ident && !w.proc) ?? route[route.length - 1] : undefined;
   return (
     <div className="grid grid-cols-2 gap-2">
@@ -281,7 +288,8 @@ function Endpoint({ label, w, onOpenAirport }: { label: string; w: Waypoint; onO
         <span className="text-[11px] font-semibold text-muted">{label}</span>
         <CatBadge cat={flightCatOf(aero.data)} className="ml-auto" />
       </div>
-      <p className="truncate font-mono text-2xl leading-tight font-bold">{w.ident ?? w.name}</p>
+      <p className="truncate font-mono text-2xl leading-tight font-bold">{w.here ? "Mi posición" : w.ident ?? w.name}</p>
+      {w.here && <p className="truncate text-xs text-muted">a las {w.name.split(" ").pop()}</p>}
       {w.ident && w.name !== w.ident && <p className="truncate text-xs text-muted">{w.name}</p>}
       <BestRunwayLine a={airport} metarRaw={aero.data?.metar?.raw} />
       {freq && <p className="mt-0.5 truncate text-xs text-muted">{freq.ser} <span className="font-mono text-text">{freq.freqs[0]}</span></p>}

@@ -17,7 +17,7 @@ import { greatCircle, DEFAULT_POSITION, type LatLon } from "@/lib/geo";
 import { routeProfile } from "@/lib/route-profile";
 import { pointCruise } from "@/lib/leg-alt";
 import { useProcPreview, type ProcPreview } from "@/lib/proc-preview";
-import { addRoute3dLayers, resetRoute3d, syncRoute3d } from "./route-3d";
+import { FLOWN_COLOR, addRoute3dLayers, resetRoute3d, syncRoute3d } from "./route-3d";
 import { notamWhenText } from "@/lib/notam-when";
 
 export type NavMapHandle = {
@@ -51,7 +51,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   { follow, trackUp, onUserPan, onSelectAirport, onSelectPoint, onSelectFeature, glide },
   ref,
 ) {
-  const { fix, target, route, recording, settings, replay, status } = useNav();
+  const { fix, target, route, activeIdx, recording, settings, replay, status } = useNav();
   const replayPts = replay?.points ?? null;
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -66,7 +66,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
   const routeZones = useRouteZones();
   const zoneFilter = settings.zoneMode === "todas" ? null : routeZones;
   const overlayState = useRef({ overlays, hidden: settings.hiddenLayers, zones: zoneFilter, merged: mergedFids });
-  const data = useRef<OverlayData>({ fix, target, route, recording, replay: replayPts, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d, elevOf: () => null });
+  const data = useRef<OverlayData>({ fix, target, route, activeIdx, recording, replay: replayPts, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d, elevOf: () => null });
   const aipGeo = useRef<GeoJSON.FeatureCollection | null>(null);
   const chartOv = useChartOverlay();
   const chartState = useRef({ charts: chartOv.active, opacity: chartOv.opacity });
@@ -172,7 +172,7 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
       clearTimeout(r3dTimer);
       r3dTimer = setTimeout(() => {
         const d = data.current;
-        if (d.show3d && d.route.length > 1) syncRoute3d(map, d.route, d.profile ?? [], true);
+        if (d.show3d && d.route.length > 1) syncRoute3d(map, d.route, d.profile ?? [], true, d.activeIdx);
       }, 250);
     };
     map.on("idle", sync3d);
@@ -297,13 +297,13 @@ export const NavMap = forwardRef<NavMapHandle, Props>(function NavMap(
 
   // Actualizar capas propias cuando cambian los datos.
   useEffect(() => {
-    data.current = { ...data.current, fix, target, route, recording, replay: replayPts, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d };
+    data.current = { ...data.current, fix, target, route, activeIdx, recording, replay: replayPts, showAirstrips: settings.showAirstrips, showAipPoints: settings.showAipPoints, cruiseFt: settings.plannedAltFt || 4500, show3d: settings.terrain3d };
     const map = mapRef.current;
     if (map?.getSource("route")) {
       refreshOverlays(map, data.current, null);
       if (previewRef.current) showPreview(map, previewRef.current);
     }
-  }, [fix, target, route, recording, replayPts, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
+  }, [fix, target, route, activeIdx, recording, replayPts, settings.showAirstrips, settings.showAipPoints, settings.plannedAltFt, settings.terrain3d]);
 
   // Vista previa de SID/STAR/IAC: solo el procedimiento, encuadrado sobre el aeródromo.
   useEffect(() => {
@@ -507,7 +507,7 @@ function addOverlays(map: MLMap, satellite: boolean) {
   resetRoute3d();
   map.addLayer({
     id: "route-line", type: "line", source: "route",
-    paint: { "line-color": "#e040fb", "line-width": 3, "line-opacity": 0.55, "line-dasharray": [2, 1.5] },
+    paint: { "line-color": ["case", ["get", "flown"], FLOWN_COLOR, "#e040fb"], "line-width": 3, "line-opacity": 0.55, "line-dasharray": [2, 1.5] },
     layout: { "line-cap": "round", "line-join": "round" },
   });
   map.addLayer({
@@ -567,7 +567,7 @@ function addOverlays(map: MLMap, satellite: boolean) {
   });
   map.addLayer({
     id: "route-pt", type: "circle", source: "route-pts",
-    paint: { "circle-radius": 9, "circle-color": "#e040fb", "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
+    paint: { "circle-radius": 9, "circle-color": ["case", ["get", "flown"], FLOWN_COLOR, "#e040fb"], "circle-stroke-color": "#fff", "circle-stroke-width": 1.5 },
   });
   map.addLayer({
     id: "route-pt-num", type: "symbol", source: "route-pts",
@@ -750,6 +750,8 @@ type OverlayData = {
   fix: (LatLon & { time?: number }) | null;
   target: LatLon | null;
   route: RoutePt[];
+  /** Punto activo de la ruta (−1 si no se sigue): lo anterior ya se voló y va en gris. */
+  activeIdx: number;
   recording: [number, number, number | null, number][] | null;
   /** Traza del vuelo que se está repitiendo. */
   replay: [number, number, number | null, number][] | null;
@@ -773,22 +775,23 @@ function refreshOverlays(map: MLMap, d: OverlayData, airports: GeoJSON.FeatureCo
     features: coords.length > 1 ? [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } }] : [],
   });
 
-  const routeCoords: [number, number][] = [];
-  d.route.forEach((p, i) => {
-    if (i === 0) routeCoords.push([p.lon, p.lat]);
-    else routeCoords.push(...greatCircle(d.route[i - 1], p).slice(1));
-  });
-  set("route", line(routeCoords));
+  const legsLine = (from: number, to: number, flown: boolean) => {
+    const coords: [number, number][] = [];
+    for (let i = from; i <= to; i++) coords.push(...(i === from ? [[d.route[i].lon, d.route[i].lat] as [number, number]] : greatCircle(d.route[i - 1], d.route[i]).slice(1)));
+    return line(coords).features.map((f) => ({ ...f, properties: { flown } }));
+  };
+  const split = Math.max(0, d.activeIdx - 1);
+  set("route", { type: "FeatureCollection", features: d.route.length > 1 ? [...legsLine(0, split, true), ...legsLine(split, d.route.length - 1, false)] : [] });
   const profile = d.route.length > 1 ? routeProfile(d.route, { cruiseFt: d.cruiseFt, cruiseAt: pointCruise(d.route, d.cruiseFt), elevOf: d.elevOf }) : [];
   d.profile = profile;
   set("route-pts", {
     type: "FeatureCollection",
     features: d.route.map((p, i) => {
       const alt = d.show3d && profile[i] != null ? `▲ ${profile[i]} ft` : null;
-      return { type: "Feature", properties: { n: String(i + 1), label: [p.ident ?? p.name, p.note, alt].filter(Boolean).join("\n") }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } };
+      return { type: "Feature", properties: { flown: i < d.activeIdx, n: String(i + 1), label: [p.ident ?? p.name, p.note, alt].filter(Boolean).join("\n") }, geometry: { type: "Point", coordinates: [p.lon, p.lat] } };
     }),
   });
-  syncRoute3d(map, d.route, profile, d.show3d);
+  syncRoute3d(map, d.route, profile, d.show3d, d.activeIdx);
   set("direct", line(d.fix && d.target ? greatCircle(d.fix, d.target) : []));
   if (d.replay && d.fix) {
     const t = d.fix.time ?? 0;
