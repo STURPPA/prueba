@@ -2,13 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useNav } from "./nav-provider";
-import { bearingDeg } from "@/lib/geo";
-import { cruiseOptions, toMagnetic } from "@/lib/magnetic";
-import { legTerrain, minSafeAlt, terrainRule, type LegTerrain } from "@/lib/terrain";
+import { legTerrain, terrainRule, type LegTerrain } from "@/lib/terrain";
 import { parseRestriction, routeProfile } from "@/lib/route-profile";
 import { isProcLeg, pointCruise, routeIsVfr } from "@/lib/leg-alt";
 import { loadAirports } from "@/lib/airports";
-import { airwayLimit, loadAirwayLimits } from "@/lib/airways";
+import { loadAirwayLimits } from "@/lib/airways";
+import { legBounds, legLevel } from "@/lib/leg-levels";
 
 /**
  * Altitud automática de cada tramo (se guarda en el punto donde termina el tramo, como autoAltFt):
@@ -67,35 +66,11 @@ export function LegAltAuto() {
     }
     if (terrain.key !== geoKey || route.length < 2) return;
     const { marginFt } = terrainRule(vfr);
-    const minOf = (note?: string) => parseRestriction(note)?.min ?? 0;
-    // 1) Tramos en ruta: terreno + margen, mínimos de los procedimientos y nivel según el rumbo.
-    const auto: (number | undefined)[] = route.map((w, i) => {
+    // 1) Tramos en ruta: terreno + margen (o límites de la aerovía) y nivel según el rumbo.
+    const auto: (number | undefined)[] = route.map((_, i) => {
       if (i === 0 || isProcLeg(route, i)) return undefined;
-      const prev = route[i - 1];
-      const mag = toMagnetic(bearingDeg(prev, w), prev);
-      // Tramo de aerovía: mandan sus límites publicados (la MEA ya incluye el margen sobre obstáculos).
-      // La aerovía del tramo es la anotada en el punto de llegada (o en el de salida, al dejar la aerovía).
-      const awyName = w.proc === "AWY" ? w.note : prev.proc === "AWY" ? prev.note : undefined;
-      const lim = prev.ident && w.ident && awyLim ? airwayLimit(awyLim, prev.ident, w.ident, awyName) : undefined;
-      if (lim) {
-        let lo = lim.lo;
-        if (prev.proc === "SID") lo = Math.max(lo, minOf(prev.note));
-        if (w.proc === "STAR" || w.proc === "IAC") lo = Math.max(lo, minOf(w.note));
-        const up = cruiseOptions(lo, mag, vfr);
-        const level = up.ok ? lo : up.above;
-        if (level != null && level <= lim.hi) return level;
-        // Sin nivel de la tabla dentro de los límites: el más alto permitido, o la mínima publicada.
-        const dn = cruiseOptions(lim.hi, mag, vfr);
-        const below = dn.ok ? lim.hi : dn.below;
-        return below != null && below >= lo ? below : lo;
-      }
-      const t = terrain.legs[i];
-      if (!t) return undefined;
-      let floor = minSafeAlt(t.maxFt, marginFt);
-      if (prev.proc === "SID") floor = Math.max(floor, minOf(prev.note));
-      if (w.proc === "STAR" || w.proc === "IAC") floor = Math.max(floor, minOf(w.note));
-      const o = cruiseOptions(floor, mag, vfr);
-      return o.ok ? floor : o.above ?? floor;
+      const b = legBounds(route, i, terrain.legs[i], awyLim, marginFt);
+      return b ? legLevel(b, vfr) : undefined;
     });
     // 2) Tramos de procedimiento: promedio del perfil con las restricciones de la carta.
     if (route.some((_, i) => isProcLeg(route, i))) {
