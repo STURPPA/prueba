@@ -10,7 +10,7 @@ Lleva la posición del avión del simulador a Rumbo, en el mismo PC o en el celu
 ## Usar
 
 1. Abre **Microsoft Flight Simulator 2020** y entra a un vuelo.
-2. Haz doble clic en **iniciar.bat**. La primera vez instala lo necesario (tarda un minuto) y te pide la dirección de tu Rumbo (la de Vercel, por ejemplo `https://rumbo.vercel.app`). Se guarda en `config.json`.
+2. Haz doble clic en **iniciar.bat**. La primera vez instala lo necesario (tarda un minuto) y te pide la dirección de tu Rumbo (la de Vercel, por ejemplo `https://prueba-one-umber.vercel.app`). Se guarda en `config.json`.
 3. **En el mismo PC:** abre Rumbo en Chrome o Edge → Perfil → activa «Microsoft Flight Simulator».
    **En el celular:** conéctalo a la misma wifi y abre la dirección que muestra el puente, por ejemplo `http://192.168.1.20:8765/simulador`.
 4. Arriba en Rumbo verás «MSFS» en verde cuando lleguen los datos.
