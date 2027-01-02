@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --import ./tests/resolve-ts.mjs --test tests/*.test.mts",
     "postinstall": "node scripts/copy-maplibre-worker.mjs",
     "data:airports": "node scripts/build-airports.mjs",
     "data:offline": "node scripts/build-offline-manifest.mjs",

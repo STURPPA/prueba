@@ -13,6 +13,9 @@ import { distanceNm, type LatLon } from "@/lib/geo";
 const FT_M = 0.3048;
 const MAX_PIECES = 700;
 
+/** Color de lo ya volado de la ruta. */
+export const FLOWN_COLOR = "#8b98a8";
+
 export const ROUTE3D_SOURCE = "route-3d";
 
 export const PHASE_COLOR: Record<string, string> = {
@@ -74,7 +77,7 @@ function square(c: [number, number], w: number): [number, number][] {
 let lastKey = "";
 
 /** Recalcula la geometría. Devuelve sin tocar el mapa si nada cambió (se llama en cada «idle»). */
-export function syncRoute3d(map: MLMap, route: Pt[], altFt: number[], on: boolean) {
+export function syncRoute3d(map: MLMap, route: Pt[], altFt: number[], on: boolean, activeIdx = -1) {
   const src = map.getSource(ROUTE3D_SOURCE) as GeoJSONSource | undefined;
   if (!src) return;
   const terrain = map.getTerrain();
@@ -104,7 +107,7 @@ export function syncRoute3d(map: MLMap, route: Pt[], altFt: number[], on: boolea
   for (let i = 0; i < legs.length; i++) {
     const a = route[i], b = route[i + 1];
     const phase = b.proc ?? (a.proc === "IAC" || a.proc === "STAR" ? a.proc : "ROUTE");
-    const color = PHASE_COLOR[phase] ?? PHASE_COLOR.ROUTE;
+    const color = i + 1 < activeIdx ? FLOWN_COLOR : PHASE_COLOR[phase] ?? PHASE_COLOR.ROUTE;
     const pieces = Math.max(1, Math.ceil(legs[i] / step));
     for (let j = 0; j < pieces; j++) {
       const t0 = j / pieces, t1 = (j + 1) / pieces, tm = (t0 + t1) / 2;
@@ -127,7 +130,7 @@ export function syncRoute3d(map: MLMap, route: Pt[], altFt: number[], on: boolea
     if (top > 5) push("pole", square([p.lon, p.lat], w * 0.9), "#ffffff", 0, top);
   });
 
-  const key = `${route.length}|${altFt.join(",")}|${Math.round(w)}|${Math.round(groundSum / 50)}|${exag}`;
+  const key = `${route.length}|${activeIdx}|${altFt.join(",")}|${Math.round(w)}|${Math.round(groundSum / 50)}|${exag}`;
   if (key === lastKey) return;
   lastKey = key;
   src.setData({ type: "FeatureCollection", features });
