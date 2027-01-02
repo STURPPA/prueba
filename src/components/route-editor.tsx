@@ -13,7 +13,8 @@ import { legTerrain, minSafeAlt, terrainRule, type LegTerrain } from "@/lib/terr
 import { loadAipPoints, mainFreq, searchAipPoints, type AipPoint } from "@/lib/aip";
 import { useAipFreqs } from "./use-aip-runways";
 import { ServiceHours } from "./service-hours";
-import type { WindsResponse } from "@/app/api/winds/route";
+import { AltAdvice, useRouteWinds, type RouteWinds } from "./alt-advice";
+import { routeWind } from "@/lib/alt-advice";
 import { useNav } from "./nav-provider";
 import { useAirports } from "./use-airports";
 import { useOverlays, useRouteZones } from "./overlays-provider";
@@ -38,7 +39,7 @@ const fmtTime = (hours: number) => {
 export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => void; onOpenAirport?: (ident: string, tab?: "clima" | "cartas") => void }) {
   const { route, fix, activeIdx, startFromHere, settings, updateSettings, addToRoute, removeFromRoute, moveInRoute, clearRoute, replaceRoute, activateRoute, directTo, updateWaypoint } = useNav();
   const [q, setQ] = useState("");
-  const { airports } = useAirports(q.trim().length >= 2);
+  const { airports } = useAirports(q.trim().length >= 2 || route.length > 0);
   const [sharing, setSharing] = useState(false);
   const results = useMemo(() => (airports ? searchAirports(airports, q, 8) : []), [airports, q]);
   const [aipPts, setAipPts] = useState<AipPoint[]>([]);
@@ -88,21 +89,13 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
     return legAlt[i] < min ? min : null;
   });
   const terrainMax = terrain.reduce<{ t: LegTerrain; i: number } | null>((m, t, i) => (t && (!m || t.maxFt > m.t.maxFt) ? { t, i } : m), null);
-  const wind = useRouteWinds(route, legAlt);
-  // Triángulo de velocidades por tramo: corrección de deriva, rumbo a mantener y velocidad sobre tierra.
-  const windLegs = legs.map((l, i) => {
-    const w = wind.data?.winds[i - 1];
-    if (!l || !w) return null;
-    const rel = ((w.dir - l.course) * Math.PI) / 180;
-    const x = (w.kt * Math.sin(rel)) / tas;
-    if (Math.abs(x) >= 1) return { w, hdg: null, gs: null };
-    const wca = Math.asin(x);
-    const gs = tas * Math.cos(wca) - w.kt * Math.cos(rel);
-    return { w, hdg: (l.course + (wca * 180) / Math.PI + 360) % 360, gs: gs > 0 ? gs : null };
-  });
-  const windTime = wind.data && windLegs.every((x, i) => i === 0 || x?.gs)
-    ? legs.reduce((s, l, i) => s + (l ? l.dist / windLegs[i]!.gs! : 0), 0)
-    : null;
+  const wind = useRouteWinds(route, tas);
+  const elevOf = (w?: Waypoint) => (w?.ident && !w.proc ? airports?.find((a) => a.ident === w.ident)?.elevFt ?? 0 : 0);
+  const depElevFt = elevOf(route[0]), destElevFt = elevOf(route[route.length - 1]);
+  // Viento de cada tramo a su altitud y a la hora en que se pasa por él, con el ascenso en el tiempo total.
+  const flown = wind.data ? routeWind(wind.data.profiles, route, legAlt, tas, wind.data.depart, depElevFt) : null;
+  const windLegs = flown?.legs ?? [];
+  const windTime = flown?.hours ?? null;
 
   return (
     <div className="space-y-3">
@@ -191,7 +184,7 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
                     {windLegs[i] && (
                       <span className="w-full text-accent" title="Viento, rumbo a mantener y velocidad sobre tierra">
                         {fmt3(windLegs[i]!.w.dir)}°/{windLegs[i]!.w.kt} kt
-                        {windLegs[i]!.hdg != null ? ` · HDG ${show(windLegs[i]!.hdg!, route[i - 1])}${unit} · GS ${Math.round(windLegs[i]!.gs!)}` : " · viento > TAS"}
+                        {` · HDG ${show(windLegs[i]!.hdg, route[i - 1])}${unit} · GS ${Math.round(windLegs[i]!.gs)}`}
                       </span>
                     )}
                     {terrain[i] && (
@@ -229,8 +222,9 @@ export function RouteEditor({ onNavigate, onOpenAirport }: { onNavigate?: () => 
 
           <ProcButtons />
           <AirwayPicker />
-          <WindPanel wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null}
-            perLeg={perLeg} varied={varied} onClearLegs={() => route.forEach((w) => { if (w.legAltFt) updateWaypoint(w.id, { legAltFt: undefined }); })}
+          <WindPanel advice={<AltAdvice wind={wind} legAlt={legAlt} terrain={terrain} vfr={vfr} tas={tas} depElevFt={depElevFt} destElevFt={destElevFt} />}
+            wind={wind} magnetic={magnetic} cruise={route.length > 1 ? { magTrack: toMagnetic(bearingDeg(route[0], route[route.length - 1]), route[0]), vfr } : null}
+            perLeg={perLeg} varied={varied} legFt={legAlt[1] ?? plannedAlt} onClearLegs={() => route.forEach((w) => { if (w.legAltFt) updateWaypoint(w.id, { legAltFt: undefined }); })}
             terrain={terrainMax ? {
               maxFt: terrainMax.t.maxFt, leg: `${route[terrainMax.i - 1].ident ?? route[terrainMax.i - 1].name}–${route[terrainMax.i].ident ?? route[terrainMax.i].name}`,
               complete: terrain.every((t, i) => i === 0 || t?.complete), vfr, alt: legAlt[terrainMax.i],
@@ -379,44 +373,6 @@ function ProcButtons() {
   );
 }
 
-type WindState = {
-  data: WindsResponse | null;
-  loading: boolean;
-  error: string | null;
-  hour: number;
-  setHour: (h: number) => void;
-  load: () => void;
-};
-
-/** Viento pronosticado en el punto medio de cada tramo, a la altitud de ese tramo. Se pide solo al tocar el botón. */
-function useRouteWinds(route: { lat: number; lon: number; id: string }[], legAlt: number[]): WindState {
-  const [data, setData] = useState<WindsResponse | null>(null);
-  const [forKey, setForKey] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [hour, setHour] = useState(0);
-  const key = `${route.map((w) => w.id).join(",")}|${legAlt.join(",")}|${hour}`;
-  const load = async () => {
-    if (route.length < 2) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const points = route.slice(1).map((w, i) => ({ lat: (route[i].lat + w.lat) / 2, lon: (route[i].lon + w.lon) / 2, altFt: legAlt[i + 1] }));
-      const r = await fetch("/api/winds", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ points, altFt: legAlt[0], hour }) });
-      const j = (await r.json()) as WindsResponse;
-      if (!r.ok || j.error) throw new Error(j.error ?? String(r.status));
-      setData(j);
-      setForKey(key);
-    } catch {
-      setError("No se pudo obtener el pronóstico de viento (¿sin conexión?).");
-    } finally {
-      setLoading(false);
-    }
-  };
-  // Si cambia la ruta, la altitud o la hora, el viento calculado deja de valer.
-  return { data: forKey === key ? data : null, loading, error, hour, setHour, load };
-}
-
 /** Terreno más alto de cada tramo (null en el primer punto o mientras se calcula). */
 function useRouteTerrain(route: Waypoint[], vfr: boolean): (LegTerrain | null)[] {
   const key = `${vfr}|${route.map((w) => `${w.lat.toFixed(4)},${w.lon.toFixed(4)}`).join(";")}`;
@@ -470,8 +426,8 @@ function TerrainBox({ t, magTrack }: { t: TerrainSummary; magTrack: number | nul
   );
 }
 
-function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLegs }: {
-  wind: WindState; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null; terrain: TerrainSummary | null; perLeg: boolean; varied: boolean; onClearLegs: () => void;
+function WindPanel({ advice, wind, magnetic, cruise, terrain, perLeg, varied, legFt, onClearLegs }: {
+  advice: React.ReactNode; wind: RouteWinds; magnetic: boolean; cruise: { magTrack: number; vfr: boolean } | null; terrain: TerrainSummary | null; perLeg: boolean; varied: boolean; legFt: number; onClearLegs: () => void;
 }) {
   const { settings, updateSettings } = useNav();
   const alt = settings.plannedAltFt || 4500;
@@ -514,6 +470,12 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
           </select>
         </label>
       </div>
+      <label className="mb-2 flex items-center gap-2 rounded-lg bg-surface px-2.5 py-1.5 text-xs">
+        <span className="min-w-0 flex-1"><span className="font-semibold">Altitud máxima (ft)</span><span className="block text-muted">Hasta dónde recomendar: la de tu avión, o la que vuelas sin oxígeno.</span></span>
+        <input type="number" min={2000} max={25000} step={500} value={settings.maxAltFt || ""}
+          onChange={(e) => updateSettings({ maxAltFt: Math.max(0, Number(e.target.value) || 0) })}
+          className="w-20 bg-transparent text-right font-mono text-base font-semibold outline-none" />
+      </label>
       <label className="mb-2 flex items-start gap-2 rounded-lg bg-surface px-2.5 py-2 text-xs">
         <input type="checkbox" className="switch" checked={settings.autoAlt !== false} onChange={(e) => updateSettings({ autoAlt: e.target.checked })} />
         <span>
@@ -532,13 +494,13 @@ function WindPanel({ wind, magnetic, cruise, terrain, perLeg, varied, onClearLeg
         </p>
       )}
       <Button onClick={wind.load} disabled={wind.loading} className="w-full">
-        {wind.loading ? "Consultando pronóstico…" : wind.data ? "Actualizar viento" : "Calcular con viento pronosticado"}
+        {wind.loading ? "Consultando pronóstico…" : wind.data ? "Actualizar pronóstico" : "Recomendar altitud con el viento"}
       </Button>
       {wind.error && <p className="mt-2 text-xs text-warn">{wind.error}</p>}
+      {advice}
       {wind.data && (
         <p className="mt-2 text-xs text-muted">
-          Viento {varied ? "a la altitud de cada tramo" : `a ${alt} ft`}{wind.data.time ? ` para ${wind.data.time.replace("T", " ")}` : ""}, en el centro de cada tramo. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
-          Fuente: {wind.data.source}.
+          En la lista, el viento de cada tramo {varied ? "a su altitud" : `a ${legFt} ft`} y a la hora en que pasas por él, saliendo a las {new Date(wind.data.depart).toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false })}. HDG = rumbo {magnetic ? "magnético" : "verdadero"} a mantener; GS = velocidad sobre tierra.
         </p>
       )}
     </section>

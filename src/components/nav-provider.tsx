@@ -125,6 +125,8 @@ export type Settings = {
   glideWind: boolean;
   /** Altitud de cada tramo calculada sola según terreno, rumbo y procedimientos. */
   autoAlt: boolean;
+  /** Altitud máxima (ft) que se recomienda según el viento. */
+  maxAltFt: number;
   /** Referencia de la altitud estimada de altímetro, o "gps" para ver solo la del GPS. */
   altRef: AltRef;
 };
@@ -196,7 +198,7 @@ function herePoint(f: Fix): Waypoint {
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
-const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true, autoAlt: true, altRef: "auto" };
+const DEFAULT_SETTINGS: Settings = { demo: false, mapStyle: "satelite", showAirstrips: true, terrain3d: true, plannedTas: 100, plannedAltFt: 4500, hiddenLayers: [], showAipPoints: false, chartOverlay: true, chartOpacity: 0.55, chartPick: null, zoneMode: "ruta", sim: false, simUrl: "", mode: null, askMode: false, theme: "noche", routePanel: true, magnetic: true, xwindMaxKt: 15, fpl: DEFAULT_FPL, glideRing: false, glideRatio: 9, glideKias: 65, glideReserveFt: 1000, glideWind: true, autoAlt: true, maxAltFt: 10000, altRef: "auto" };
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
