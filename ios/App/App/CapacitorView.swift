@@ -15,7 +15,11 @@ public struct CapacitorView: UIViewControllerRepresentable {
 class RumboViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(RumboLoginPlugin())
-        bridge?.registerPluginInstance(RumboTrackPlugin())
+        let track = RumboTrackPlugin()
+        bridge?.registerPluginInstance(track)
+        let link = RumboLinkPlugin()
+        link.track = track
+        bridge?.registerPluginInstance(link)
         webView?.configuration.userContentController.addUserScript(
             WKUserScript(source: Self.geolocationShim, injectionTime: .atDocumentStart, forMainFrameOnly: true)
         )
@@ -27,6 +31,8 @@ class RumboViewController: CAPBridgeViewController {
     /// el permiso se pide una sola vez y el rumbo es la trayectoria (course), no la brújula.
     static let geolocationShim = """
     (function () {
+      // Le dice a la web qué trae esta versión de la app (las anteriores no tienen el enlace con el iPhone).
+      window.RumboNative = { link: 1 };
       var cap = window.Capacitor;
       if (!cap || !cap.nativeCallback || !navigator.geolocation) return;
       function pos(p) {
@@ -179,6 +185,28 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     /// Solo se tocan en el hilo principal.
     private var recordingOn = false
     private var watchers: [String: CAPPluginCall] = [:]
+    /// Este equipo le manda su GPS a otro (ver PhoneLink.swift): el GPS sigue aunque se bloquee la pantalla.
+    private var sharing = false
+    /// La posición viene del iPhone por Bluetooth: el GPS de este equipo no se usa.
+    private var external = false
+    private var lastExternal: CLLocation?
+    /// Cada posición del GPS de este equipo.
+    var onLocation: ((CLLocation) -> Void)?
+    /// Recibiendo del iPhone, el GPS propio solo se enciende al grabar, para que iOS no duerma la app.
+    private var gpsNeeded: Bool { recordingOn || sharing || (!external && !watchers.isEmpty) }
+
+    func setSource(sharing: Bool, external: Bool) {
+        self.sharing = sharing
+        self.external = external
+        lastExternal = nil
+        refresh()
+    }
+
+    func receiveExternal(_ l: CLLocation) {
+        guard external else { return }
+        lastExternal = l
+        deliver([l])
+    }
 
     private lazy var fileURL: URL = {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -201,15 +229,14 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
 
     @objc private func appDidBecomeActive() {
         DispatchQueue.main.async {
-            guard self.recordingOn || !self.watchers.isEmpty, let m = self.manager else { return }
+            guard self.gpsNeeded, let m = self.manager else { return }
             m.startUpdatingLocation()
         }
     }
 
     /// Enciende o apaga el GPS según haga falta para el mapa o para la grabación. Hilo principal.
     private func refresh() {
-        let need = recordingOn || !watchers.isEmpty
-        if !need {
+        if !gpsNeeded {
             manager?.allowsBackgroundLocationUpdates = false
             manager?.stopUpdatingLocation()
             return
@@ -222,9 +249,9 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         m.activityType = .airborne
         m.pausesLocationUpdatesAutomatically = false
         if m.authorizationStatus == .notDetermined { m.requestWhenInUseAuthorization() }
-        // En segundo plano solo sigue si se está grabando (así no queda el indicador azul sin necesidad).
-        m.allowsBackgroundLocationUpdates = recordingOn
-        m.showsBackgroundLocationIndicator = recordingOn
+        // En segundo plano solo sigue si se está grabando o enviando (así no queda el indicador azul sin necesidad).
+        m.allowsBackgroundLocationUpdates = recordingOn || sharing
+        m.showsBackgroundLocationIndicator = recordingOn || sharing
         m.startUpdatingLocation()
     }
 
@@ -255,7 +282,7 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
             self.watchers[call.callbackId] = call
             self.refresh()
             // Entrega de inmediato la última posición conocida si es reciente.
-            if let l = self.manager?.location, l.horizontalAccuracy >= 0, -l.timestamp.timeIntervalSinceNow < 10 {
+            if let l = self.external ? self.lastExternal : self.manager?.location, l.horizontalAccuracy >= 0, -l.timestamp.timeIntervalSinceNow < 10 {
                 call.resolve(Self.position(l))
             }
         }
@@ -296,6 +323,12 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         let good = locations.filter { $0.horizontalAccuracy >= 0 }
+        if let last = good.last { onLocation?(last) }
+        if !external { deliver(good) }
+    }
+
+    /// Entrega posiciones al mapa y a la grabación, vengan del GPS propio o del iPhone.
+    private func deliver(_ good: [CLLocation]) {
         if let last = good.last {
             let data = Self.position(last)
             DispatchQueue.main.async {
@@ -327,9 +360,10 @@ class RumboTrackPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
         let st = manager.authorizationStatus
         DispatchQueue.main.async {
             if st == .denied || st == .restricted {
-                for c in self.watchers.values { c.reject("Location permission denied") }
+                // Recibiendo del iPhone, el permiso de este equipo no hace falta para el mapa.
+                if !self.external { for c in self.watchers.values { c.reject("Location permission denied") } }
             } else if st == .authorizedWhenInUse || st == .authorizedAlways {
-                if self.recordingOn || !self.watchers.isEmpty { manager.startUpdatingLocation() }
+                if self.gpsNeeded { manager.startUpdatingLocation() }
             }
         }
     }

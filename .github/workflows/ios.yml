@@ -37,6 +37,11 @@ jobs:
       - name: Dependencias
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Probar el mensaje Bluetooth iPhone → iPad
+        run: |
+          swiftc ios/App/App/PhoneLinkPacket.swift ios/PacketTest/main.swift -o /tmp/packet-test
+          /tmp/packet-test
+
       - name: Preparar proyecto iOS
         run: npx cap sync ios
 
