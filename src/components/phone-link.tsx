@@ -12,7 +12,7 @@ export function PhoneLinkSettings() {
   return (
     <section className="space-y-2 rounded-xl bg-surface-2 p-3">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">GPS del iPhone en el iPad</p>
+        <p className="text-sm font-semibold">GPS del iPhone en el iPad</p>
         {link.role !== "off" && (
           <span role="status" className={`text-right text-xs font-semibold ${link.state === "ok" ? "text-good" : "text-warn"}`}>{linkText(link)}</span>
         )}

@@ -24,10 +24,10 @@ export function AirportTitle({ a }: { a: Airport }) {
   return (
     <div className="min-w-0">
       <div className="flex items-baseline gap-2">
-        <span className="font-mono text-xl font-bold">{a.ident}</span>
+        <span className="font-mono text-3xl leading-none font-bold">{a.ident}</span>
         <span className="text-xs text-muted">{TYPE_LABEL[a.type]}</span>
       </div>
-      <p className="truncate text-sm text-muted">{a.name}{a.city ? ` · ${a.city}` : ""} · {a.country}</p>
+      <p className="mt-1 truncate text-[15px] text-muted">{a.name}{a.city ? `, ${a.city}` : ""} ({a.country})</p>
     </div>
   );
 }
@@ -53,7 +53,7 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
     ...(chile ? [{ id: "cartas" as const, label: "Cartas" }] : []),
     ...(icaoLike ? [{
       id: "notam" as const, label: "NOTAM",
-      badge: aero.data?.notams?.length ? <span className="rounded bg-warn/20 px-1.5 py-0.5 text-[11px] font-bold text-warn">{aero.data.notams.length}</span> : undefined,
+      badge: aero.data?.notams?.length ? <span className="rounded bg-warn/20 px-1.5 py-0.5 text-xs font-bold text-warn">{aero.data.notams.length}</span> : undefined,
     }] : []),
     ...(chile ? [{ id: "camaras" as const, label: "Cámaras" }] : []),
   ];
@@ -63,10 +63,10 @@ export function AirportInfo({ a, tab }: { a: Airport; tab?: AirportTab }) {
 
   return (
     <div className="text-sm">
-      <div role="tablist" className="sticky top-[var(--tabs-top,0px)] z-10 -mx-4 mb-4 flex gap-1 overflow-x-auto border-b border-line bg-surface px-4 py-2">
+      <div role="tablist" className="sticky top-[var(--tabs-top,0px)] z-10 -mx-4 mb-3 flex gap-1 overflow-x-auto bg-surface px-4 py-2 [scrollbar-width:none]">
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={current === t.id} onClick={() => choose(t.id)}
-            className={`flex min-h-11 shrink-0 grow items-center justify-center gap-1.5 rounded-xl px-3 text-[15px] font-semibold ${current === t.id ? "bg-accent text-bg" : "bg-surface-2 text-muted active:bg-surface-3"}`}>
+            className={`flex min-h-11 shrink-0 grow items-center justify-center gap-1.5 rounded-full px-2 text-sm md:px-3.5 md:text-[15px] font-semibold ${current === t.id ? "bg-accent text-bg" : "bg-surface-2 text-muted active:bg-surface-3"}`}>
             {t.label}{t.badge && <span className={current === t.id ? "rounded bg-surface" : ""}>{t.badge}</span>}
           </button>
         ))}
@@ -136,21 +136,21 @@ function InfoTab({ a }: { a: Airport }) {
       <SunInfo at={a} />
       {runways.length > 0 && (
         <section>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Pistas{declared && <span className="ml-1 normal-case tracking-normal">· distancias declaradas en metros ({declared.src})</span>}</h3>
+          <h3 className="mb-1.5 text-sm font-semibold">Pistas{declared && <span className="ml-1 font-normal text-muted">· distancias declaradas en metros ({declared.src})</span>}</h3>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">
             {runways.map((r, i) => (
               <li key={i} className="px-3 py-2.5">
                 <div className="flex justify-between gap-2">
                 <span className="font-mono font-semibold">{r.name}</span>
                 <span className="text-right text-muted">
-                  {dimOf(r.name) ? <>{dimOf(r.name)![0]} m <span className="text-[10px] font-semibold text-accent">{dimOf(r.name)![1]}</span></>
+                  {dimOf(r.name) ? <>{dimOf(r.name)![0]} m <span className="text-[11px] font-semibold text-accent">{dimOf(r.name)![1]}</span></>
                     : r.lengthFt ? `${r.lengthFt.toLocaleString("es")} ft · ${Math.round(r.lengthFt * 0.3048)} m` : ""}
                   {r.surface ? ` · ${r.surface}` : ""}
                 </span>
                 </div>
                 {declared && r.name.split("/").some((e) => declaredFor(declared, e)) && (
                   <table className="mt-1.5 w-full text-right font-mono text-xs">
-                    <thead className="text-[10px] text-muted"><tr><th className="text-left font-normal">RWY</th><th className="font-normal">TORA</th><th className="font-normal">TODA</th><th className="font-normal">ASDA</th><th className="font-normal">LDA</th></tr></thead>
+                    <thead className="text-[11px] text-muted"><tr><th className="text-left font-normal">RWY</th><th className="font-normal">TORA</th><th className="font-normal">TODA</th><th className="font-normal">ASDA</th><th className="font-normal">LDA</th></tr></thead>
                     <tbody>
                       {r.name.split("/").map((e) => {
                         const d = declaredFor(declared, e);
@@ -168,7 +168,7 @@ function InfoTab({ a }: { a: Airport }) {
       )}
       {aipFreqs ? (
         <section>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Frecuencias <span className="normal-case tracking-normal">· oficiales del AIP (ENR 4.1)</span></h3>
+          <h3 className="mb-1.5 text-sm font-semibold">Frecuencias <span className="font-normal text-muted">· oficiales del AIP (ENR 4.1)</span></h3>
           <p className="mb-1.5 text-sm"><ServiceHours data={aipFreqs} at={a} /></p>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">
             {aipFreqs.svc.map((s, i) => (
@@ -187,7 +187,7 @@ function InfoTab({ a }: { a: Airport }) {
         </section>
       ) : a.freqs.length > 0 && (
         <section>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Frecuencias</h3>
+          <h3 className="mb-1.5 text-sm font-semibold">Frecuencias</h3>
           <ul className="divide-y divide-line rounded-xl bg-surface-2">
             {a.freqs.map((f, i) => (
               <li key={i} className="flex justify-between px-3 py-2.5">
@@ -201,7 +201,7 @@ function InfoTab({ a }: { a: Airport }) {
       {ad3 && <AipAd3Info d={ad3} at={a} />}
       {dgac && dgacRows.some(([k]) => !hidden.has(k)) && (
         <section key={`${dgac.overlayId}:${dgac.props.fid}`}>
-          <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Información adicional <span className="normal-case tracking-normal">· DGAC, no publicada en el AIP</span></h3>
+          <h3 className="mb-1.5 text-sm font-semibold">Información adicional <span className="font-normal text-muted">· DGAC, no publicada en el AIP</span></h3>
           <dl className="divide-y divide-line rounded-xl bg-surface-2">
             {dgacRows.filter(([k]) => !hidden.has(k)).map(([k, v]) => {
               const value = k === "Teléfono" ? <a href={`tel:+${v.replace(/\D/g, "")}`} className="text-accent">{v}</a>
@@ -223,8 +223,8 @@ function InfoTab({ a }: { a: Airport }) {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-surface-2 px-3 py-2">
-      <div className="text-[10px] tracking-wider text-muted uppercase">{label}</div>
-      <div className="font-mono font-semibold">{value}</div>
+      <div className="text-[11px] text-muted">{label}</div>
+      <div className="font-mono text-xl leading-tight font-semibold">{value}</div>
     </div>
   );
 }

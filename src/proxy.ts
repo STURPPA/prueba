@@ -40,7 +40,7 @@ function decodeBasic(header: string | null): [string, string] | null {
 
 const page = (title: string, body: string) =>
   `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlyWithFer</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0e13;color:#e8eef5;font:16px system-ui,sans-serif">
+<title>FlyWithFer</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#070c1e;color:#e8eef5;font:16px system-ui,sans-serif">
 <div style="max-width:340px;padding:24px;text-align:center"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1>
 <p style="color:#9aa8b8;line-height:1.5;margin:0">${body}</p></div></body></html>`;
 

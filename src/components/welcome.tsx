@@ -25,19 +25,20 @@ export function Welcome() {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-bg/95 p-5 backdrop-blur">
-      <div className="w-full max-w-md space-y-5">
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-[linear-gradient(#071544,#0a1f5c_30%,#1550cf)] text-white">
+      <div className="flex min-h-full items-center justify-center p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      <div className="w-full max-w-md space-y-4">
         <div className="text-center">
-          <Logo size={80} className="mx-auto mb-3 rounded-[22%] shadow-lg" />
-          <h1 className="text-2xl font-bold">Bienvenido a FlyWithFer</h1>
-          <p className="mt-1 text-sm text-muted">¿Cómo vas a volar hoy?</p>
+          <Logo size={104} className="mx-auto mb-4 rounded-[22%] shadow-[0_12px_40px_rgb(53_208_255/0.35)]" />
+          <h1 className="text-4xl font-bold tracking-tight">FlyWithFer</h1>
+          <p className="mt-1.5 text-lg text-white/85">¿Cómo vas a volar hoy?</p>
         </div>
 
         <ModeCard
           title="Navegación"
           subtitle="Vuelo real"
           points={["Posición con el GPS del teléfono", "Mapas, cartas y datos sin conexión", "METAR, TAF, NOTAM y cámaras", "Grabar el vuelo"]}
-          accent="border-route/50 bg-route/10"
+          primary
           active={settings.mode === "nav"}
           onClick={() => pick("nav")}
         />
@@ -45,32 +46,34 @@ export function Welcome() {
           title="Simulador"
           subtitle="Microsoft Flight Simulator 2020"
           points={["Posición desde el simulador (puente en el PC)", "Plan de vuelo .PLN para cargar en el simulador", "Mismas cartas, procedimientos y meteorología"]}
-          accent="border-accent/50 bg-accent/10"
           active={settings.mode === "sim"}
           onClick={() => pick("sim")}
         />
 
-        <label className="flex items-center justify-center gap-2 text-sm text-muted">
-          <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={ask} onChange={(e) => setAsk(e.target.checked)} />
+        <label className="flex items-center justify-center gap-3 pt-2 text-[15px] text-white">
+          <input type="checkbox" className="switch" checked={ask} onChange={(e) => setAsk(e.target.checked)} />
           Preguntar cada vez que abra la app
         </label>
-        <p className="text-center text-xs text-muted">Puedes cambiar de modo cuando quieras en Ajustes.</p>
+        <p className="text-center text-sm text-white/80">Puedes cambiar de modo cuando quieras en Ajustes.</p>
+      </div>
       </div>
     </div>
   );
 }
 
-function ModeCard({ title, subtitle, points, accent, active, onClick }: {
-  title: string; subtitle: string; points: string[]; accent: string; active: boolean; onClick: () => void;
+function ModeCard({ title, subtitle, points, primary, active, onClick }: {
+  title: string; subtitle: string; points: string[]; primary?: boolean; active: boolean; onClick: () => void;
 }) {
   return (
-    <button onClick={onClick} className={`w-full rounded-2xl border p-4 text-left active:scale-[0.99] ${accent} ${active ? "ring-2 ring-accent" : ""}`}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-lg font-bold">{title}</span>
-        <span className="text-xs text-muted">{subtitle}</span>
-      </div>
-      <ul className="mt-2 space-y-1 text-sm text-muted">
-        {points.map((p) => <li key={p}>· {p}</li>)}
+    <button onClick={onClick} className={`w-full rounded-3xl p-5 text-left transition-transform active:scale-[0.98] ${
+      primary ? "bg-white text-[#08132f] shadow-2xl" : "border border-white/30 bg-[#071544]/45"}`}>
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-2xl font-bold tracking-tight">{title}</span>
+        {active && <span className="text-sm font-semibold">La última vez</span>}
+      </span>
+      <span className="block text-[15px] font-medium opacity-80">{subtitle}</span>
+      <ul className="mt-2.5 space-y-0.5 text-sm opacity-80">
+        {points.map((p) => <li key={p}>{p}</li>)}
       </ul>
     </button>
   );
@@ -81,7 +84,7 @@ export function ModeSwitch() {
   const { settings, setMode, updateSettings } = useNav();
   return (
     <section className="space-y-2 rounded-xl bg-surface-2 p-3">
-      <p className="text-xs font-semibold tracking-wider text-muted uppercase">Modo</p>
+      <p className="text-sm font-semibold">Modo</p>
       <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
         {([["nav", "Navegación"], ["sim", "Simulador"]] as const).map(([m, label]) => (
           <button key={m} onClick={() => setMode(m)}
@@ -92,7 +95,7 @@ export function ModeSwitch() {
       </div>
       <label className="flex items-center justify-between gap-3 text-sm">
         <span className="text-muted">Preguntar el modo al abrir la app</span>
-        <input type="checkbox" className="size-5 accent-[var(--color-accent)]" checked={settings.askMode} onChange={(e) => updateSettings({ askMode: e.target.checked })} />
+        <input type="checkbox" className="switch" checked={settings.askMode} onChange={(e) => updateSettings({ askMode: e.target.checked })} />
       </label>
     </section>
   );

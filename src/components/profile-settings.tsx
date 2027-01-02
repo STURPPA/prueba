@@ -20,7 +20,7 @@ export function ProfileSettings() {
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <ModeSwitch />
       <section className="space-y-2 rounded-xl bg-surface-2 p-3">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Pantalla</p>
+        <p className="text-sm font-semibold">Pantalla</p>
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
           {([["noche", "Noche (oscuro)"], ["dia", "Día (claro, al sol)"]] as const).map(([t, label]) => (
             <button key={t} onClick={() => updateSettings({ theme: t })}
@@ -32,7 +32,7 @@ export function ProfileSettings() {
         <p className="text-xs text-muted">También se cambia con el botón Día/Noche del mapa.</p>
       </section>
       <section className="space-y-2 rounded-xl bg-surface-2 p-3">
-        <p className="text-xs font-semibold tracking-wider text-muted uppercase">Rumbos</p>
+        <p className="text-sm font-semibold">Rumbos</p>
         <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1">
           {([[true, "Magnéticos (°M)"], [false, "Verdaderos (°T)"]] as const).map(([m, label]) => (
             <button key={label} onClick={() => updateSettings({ magnetic: m })}
@@ -63,7 +63,7 @@ export function ProfileSettings() {
             <span className="block font-medium">Modo demo</span>
             <span className="block text-xs text-muted">Simula un avión a 105 kt que vuela hacia el destino activo. Útil para probar en tierra.</span>
           </span>
-          <input type="checkbox" className="size-5 shrink-0 accent-[var(--color-accent)]" checked={settings.demo}
+          <input type="checkbox" className="switch" checked={settings.demo}
             onChange={(e) => updateSettings({ demo: e.target.checked })} />
         </label>
         <div className="flex items-center justify-between px-4 py-3 text-sm">

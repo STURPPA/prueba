@@ -46,11 +46,11 @@ export function WindyPanel({ center, onClose }: { center: LatLon; onClose: () =>
         <span className="mx-1 w-px shrink-0 bg-line" />
         {LEVELS.map((l) => (
           <button key={l.id} onClick={() => setLevel(l.id)}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${level === l.id ? "bg-route text-white" : "bg-surface-2 text-muted"}`}>{l.label}</button>
+            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${level === l.id ? "bg-route text-on-route" : "bg-surface-2 text-muted"}`}>{l.label}</button>
         ))}
       </div>
       <iframe key={src} src={src} title="Mapa de pronóstico de Windy" className="min-h-0 w-full flex-1 border-0" loading="lazy" allowFullScreen />
-      <p className="pb-safe px-3 py-1.5 text-[11px] text-muted">Mapa de Windy.com (uso personal, no comercial). Las alturas por nivel son aproximadas.</p>
+      <p className="pb-safe px-3 py-1.5 text-xs text-muted">Mapa de Windy.com (uso personal, no comercial). Las alturas por nivel son aproximadas.</p>
     </div>
   );
 }

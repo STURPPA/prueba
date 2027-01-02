@@ -195,7 +195,7 @@ function ProcList({ title, list, value, onChange, none }: {
 }) {
   return (
     <section>
-      {title && <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">{title}</h3>}
+      {title && <h3 className="mb-1.5 text-sm font-semibold">{title}</h3>}
       <ul className="divide-y divide-line overflow-hidden rounded-xl bg-surface-2">
         {none && (
           <li>
@@ -213,11 +213,11 @@ function ProcList({ title, list, value, onChange, none }: {
                 <Radio on={on} />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{procShortName(p)}</span>
-                  <span className="block truncate font-mono text-[11px] text-muted">
+                  <span className="block truncate font-mono text-xs text-muted">
                     {pts.map((x) => x.id).join(" → ")}
                   </span>
                   {on && pts.some((x) => procNote(x)) && (
-                    <span className="mt-1 block font-mono text-[11px] text-warn">
+                    <span className="mt-1 block font-mono text-xs text-warn">
                       {pts.filter((x) => procNote(x)).slice(0, 4).map((x) => `${x.id} ${procNote(x)}`).join(" · ")}
                     </span>
                   )}

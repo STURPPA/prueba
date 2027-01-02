@@ -14,7 +14,7 @@ App web instalable (PWA) de navegación para aviación general, pensada para el 
 - **Altitud estimada de altímetro**: el GPS da la altura real y el altímetro mide presión, por lo que en verano a 14.000 ft difieren varios cientos de pies. Con el pronóstico de altura de cada nivel de presión (Open-Meteo) se estima lo que marca el altímetro, con QNH hasta la altitud de transición y 1013 más arriba. Se baja solo con señal y sirve unas 12 h sin conexión; sin pronóstico se muestra «ALT GPS». No reemplaza al altímetro. El planeo y la grabación siguen con la altitud del GPS (`src/lib/altimetry.ts`, `src/components/altimeter.tsx`).
 - **GPS del iPhone en un iPad sin GPS** (solo con la app instalada en los dos): en Ajustes, el iPhone queda en «Enviar» y el iPad en «Recibir». La posición va por Bluetooth, una vez por segundo, así que no usa internet y el iPad puede seguir en el Wi‑Fi compartido del iPhone. El iPhone envía también con la pantalla bloqueada. Mientras recibe, el iPad no mezcla su propia ubicación: si se corta, la barra lo dice. Código: `ios/App/App/PhoneLink.swift` (enlace), `PhoneLinkPacket.swift` (mensaje, probado con `ios/PacketTest`) y `src/lib/phone-link.ts`.
 - **Grabación de vuelo**: traza GPS guardada en el dispositivo, bitácora y exportación GPX.
-- **Repetir un vuelo grabado**: en Bitácora, «Repetir en el mapa» vuelve a pasar el vuelo sobre el mapa con el avión moviéndose por la traza (el vuelo completo punteado y lo recorrido en verde), con play/pausa, velocidad 1× a 60×, barra para avanzar o retroceder, y hora, altitud y GS de cada momento. Las pausas de más de 1 minuto se saltan. Funciona sin conexión; mientras dura, la posición sale del vuelo y no del GPS (`src/lib/replay.ts`, `src/components/replay-bar.tsx`).
+- **Repetir un vuelo grabado**: en Bitácora, «Repetir vuelo» vuelve a pasar el vuelo sobre el mapa con el avión moviéndose por la traza (el vuelo completo punteado y lo recorrido en verde), con play/pausa, velocidad 1× a 60×, barra para avanzar o retroceder, y hora, altitud y GS de cada momento. Las pausas de más de 1 minuto se saltan. Funciona sin conexión; mientras dura, la posición sale del vuelo y no del GPS (`src/lib/replay.ts`, `src/components/replay-bar.tsx`).
 - **Planificar en el computador**: en pantallas grandes el mapa tiene un panel lateral para armar la ruta, con rumbo, distancia y tiempo de cada tramo a la TAS planificada.
 - **Enviar la ruta al celular** con un enlace o código QR; al abrirlo, el teléfono pregunta si guardar la ruta (queda disponible sin conexión).
 - **Capas de Google Earth (KML/KMZ)**: incluye «Aeródromos de Chile» (radioayudas, puntos visuales, zonas peligrosas, restringidas y prohibidas, parapentes/láser/globos, volcanes, CTR, ATZ y aeródromos), con cada carpeta activable en Capas. Manda el AIP Chile Vol. I y II; del KMZ de la DGAC solo queda lo que el AIP no publica. Por defecto las zonas aparecen solas cuando la ruta o el Direct-To pasa por ellas (o a menos de 1 nm), y el panel de ruta lista las zonas cruzadas; en Capas se puede elegir «Todas las zonas». Puedes importar tus propios .kml o .kmz desde Capas; se guardan en el dispositivo.
@@ -49,6 +49,10 @@ npm run build && npm start
 ```
 
 La geolocalización exige HTTPS fuera de `localhost`. Para probar en el teléfono, despliega (por ejemplo en Vercel) o usa un túnel HTTPS.
+
+## Estilo de la interfaz
+
+Los colores salen del logo y viven en `src/app/globals.css` (noche y día). El azul es para lo que se toca; el magenta se reserva para la ruta y el destino, como en los EFB. Textos en Instrument Sans; cifras e identificadores en Saira Semi Condensed (`font-mono`), con números de ancho fijo. Lo que flota sobre el mapa usa `.float`, los interruptores `.switch` y las casillas de una lista `.check`.
 
 ## Datos
 

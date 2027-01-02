@@ -56,20 +56,20 @@ export function EmergencyPanel({ altFt, onClose, onDirect }: { /** Altitud estim
       </div>
       <div className="mb-3 grid grid-cols-2 gap-2">
         <div className="rounded-xl bg-bad/15 px-3 py-2">
-          <p className="text-[10px] tracking-wider text-muted uppercase">Frecuencia de emergencia</p>
+          <p className="text-[11px] text-muted">Frecuencia de emergencia</p>
           <p className="font-mono text-2xl font-bold">121.5</p>
-          <p className="text-[11px] text-muted">Escucha permanente de los centros de alerta.</p>
+          <p className="text-xs text-muted">Escucha permanente de los centros de alerta.</p>
         </div>
         <div className="rounded-xl bg-surface-2 px-3 py-2">
-          <p className="text-[10px] tracking-wider text-muted uppercase">Salvamento · RCC {rcc.name}</p>
+          <p className="text-[11px] text-muted">Salvamento · RCC {rcc.name}</p>
           <a href="tel:138" className="block font-mono text-2xl font-bold text-accent">138</a>
-          <a href={`tel:${rcc.tel}`} className="block font-mono text-[11px] text-accent">{rcc.telTxt}</a>
-          {rcc.cel && <a href={`tel:${rcc.cel}`} className="block font-mono text-[11px] text-accent">{rcc.cel.replace(/^\+56(\d)(\d{4})(\d{4})$/, "+56 $1 $2 $3")}</a>}
+          <a href={`tel:${rcc.tel}`} className="block font-mono text-xs text-accent">{rcc.telTxt}</a>
+          {rcc.cel && <a href={`tel:${rcc.cel}`} className="block font-mono text-xs text-accent">{rcc.cel.replace(/^\+56(\d)(\d{4})(\d{4})$/, "+56 $1 $2 $3")}</a>}
         </div>
       </div>
 
       <section className="mb-3 rounded-xl bg-surface-2 p-3">
-        <h3 className="mb-1 text-xs font-semibold tracking-wider text-muted uppercase">Tu posición</h3>
+        <h3 className="mb-1 text-sm font-semibold">Tu posición</h3>
         {fix ? (
           <>
             <p className="font-mono text-lg font-semibold">{formatCoord(fix)}</p>
@@ -84,7 +84,7 @@ export function EmergencyPanel({ altFt, onClose, onDirect }: { /** Altitud estim
                 <span className="min-w-0 flex-1 truncate text-xs text-muted">{a.name}</span>
                 <span className="shrink-0 text-right font-mono text-xs">{distNm.toFixed(1)} nm · {fmt3(showCourse(brg, fix!, magnetic))}{magnetic ? "°M" : "°T"}</span>
                 <button onClick={() => { directTo(toWaypoint(a as Airport)); onDirect(); }}
-                  className="min-h-10 shrink-0 rounded-lg bg-route px-3 text-sm font-bold text-white active:opacity-80">D→</button>
+                  className="min-h-10 shrink-0 rounded-lg bg-route px-3 text-sm font-bold text-on-route active:opacity-80">D→</button>
               </li>
             ))}
           </ul>
@@ -135,7 +135,7 @@ export function EmergencyPanel({ altFt, onClose, onDirect }: { /** Altitud estim
             <p className="font-mono">CALL SIGN (kol-sain) · WILCO (uil-co) · CAN NOT · REPEAT (ri-pit) · AM LOST · MAYDAY (meidei) · HIJACK (jai-chak) · LAND (lugar) · DESCEND (dissend)</p>
             <p className="mt-1 font-mono text-muted">Del interceptor: FOLLOW = sígame · DESCEND = descienda para aterrizar · PROCEED = puede proseguir</p>
           </div>
-          <p className="text-[11px] text-muted">AIP Chile ENR 1.12, interceptación de aeronaves civiles.</p>
+          <p className="text-xs text-muted">AIP Chile ENR 1.12, interceptación de aeronaves civiles.</p>
         </section>
       )}
 
@@ -145,10 +145,10 @@ export function EmergencyPanel({ altFt, onClose, onDirect }: { /** Altitud estim
             <p className="mb-2 font-semibold">Señales tierra-aire para sobrevivientes</p>
             <div className="grid grid-cols-5 gap-2 text-center">
               {([["V", "Necesitamos ayuda"], ["X", "Ayuda médica"], ["N", "No"], ["Y", "Sí"], ["↑", "Vamos en esta dirección"]] as const).map(([s, m]) => (
-                <div key={s} className="rounded-lg bg-surface p-2"><p className="font-mono text-2xl font-bold">{s}</p><p className="text-[10px] leading-tight text-muted">{m}</p></div>
+                <div key={s} className="rounded-lg bg-surface p-2"><p className="font-mono text-2xl font-bold">{s}</p><p className="text-[11px] leading-tight text-muted">{m}</p></div>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-muted">Hazlas de 2,5 m o más y que contrasten con el suelo (OACI Anexo 12). Código del AIP Chile GEN 3.6, apéndice A.</p>
+            <p className="mt-2 text-xs text-muted">Hazlas de 2,5 m o más y que contrasten con el suelo (OACI Anexo 12). Código del AIP Chile GEN 3.6, apéndice A.</p>
           </div>
           <div className="rounded-xl bg-surface-2 p-3 text-xs">
             <p className="mb-2 text-sm font-semibold">Señales luminosas de la torre</p>
@@ -162,7 +162,7 @@ export function EmergencyPanel({ altFt, onClose, onDirect }: { /** Altitud estim
                 <tr><td className="py-1 font-semibold">Blanca a destellos</td><td>Aterrice aquí y vaya a la plataforma</td><td>Regrese al punto de partida</td></tr>
               </tbody>
             </table>
-            <p className="mt-2 text-[11px] text-muted">Reglamento del Aire (OACI Anexo 2, apéndice 1). Acusa recibo alabeando de día o destellando luces de noche.</p>
+            <p className="mt-2 text-xs text-muted">Reglamento del Aire (OACI Anexo 2, apéndice 1). Acusa recibo alabeando de día o destellando luces de noche.</p>
           </div>
         </section>
       )}
@@ -175,7 +175,7 @@ function Code({ code, label }: { code: string; label: string }) {
   return (
     <div className="rounded-xl bg-surface-2 px-1 py-2">
       <p className="font-mono text-2xl font-bold">{code}</p>
-      <p className="text-[11px] leading-tight text-muted">{label}</p>
+      <p className="text-xs leading-tight text-muted">{label}</p>
     </div>
   );
 }

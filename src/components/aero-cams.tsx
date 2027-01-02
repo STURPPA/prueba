@@ -31,7 +31,7 @@ export function AeroCams({ icao }: { icao: string }) {
   if (!/^SC/.test(icao) || (cams && !cams.length && !page)) return null;
   return (
     <section>
-      <h3 className="mb-1.5 text-xs font-semibold tracking-wider text-muted uppercase">Cámaras DGAC</h3>
+      <h3 className="mb-1.5 text-sm font-semibold">Cámaras DGAC</h3>
       {!cams ? (
         <p className="text-sm text-muted">Buscando cámaras…</p>
       ) : cams.length === 0 ? (

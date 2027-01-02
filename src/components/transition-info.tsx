@@ -18,22 +18,22 @@ export function TransitionInfo({ icao, metarRaw }: { icao: string; metarRaw: str
   const tl = qnh != null ? transitionLevel(ta, qnh) : null;
   return (
     <section className="rounded-xl bg-surface-2 p-3">
-      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Altímetro: transición</h3>
+      <h3 className="mb-2 text-sm font-semibold">Altímetro: transición</h3>
       <div className="grid grid-cols-3 gap-2 text-center">
         <div className="rounded-lg bg-surface px-2 py-1.5">
-          <div className="text-[10px] tracking-wider text-muted uppercase">Altitud (TA)</div>
+          <div className="text-[11px] text-muted">Altitud (TA)</div>
           <div className="font-mono font-semibold">{ta} ft</div>
         </div>
         <div className="rounded-lg bg-surface px-2 py-1.5">
-          <div className="text-[10px] tracking-wider text-muted uppercase">QNH</div>
+          <div className="text-[11px] text-muted">QNH</div>
           <div className="font-mono font-semibold">{qnh ?? "—"}</div>
         </div>
         <div className="rounded-lg bg-surface px-2 py-1.5">
-          <div className="text-[10px] tracking-wider text-muted uppercase">Nivel (TL)</div>
+          <div className="text-[11px] text-muted">Nivel (TL)</div>
           <div className="font-mono font-semibold">{tl != null ? `FL${String(tl).padStart(3, "0")}` : "—"}</div>
         </div>
       </div>
-      <p className="mt-2 text-[11px] text-muted">
+      <p className="mt-2 text-xs text-muted">
         Hasta la TA, altitudes con QNH; desde el TL, niveles de vuelo con 1013,2. TA según las cartas SID/STAR del AIP; TL de la tabla ENR 1.7-4 con el QNH del METAR. Confírmalo con el ATIS o el control.
       </p>
     </section>

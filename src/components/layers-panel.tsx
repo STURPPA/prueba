@@ -35,7 +35,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet title="Capas" onClose={onClose} tall>
-      <h3 className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Mapa base</h3>
+      <h3 className="mb-2 text-sm font-semibold">Mapa base</h3>
       <div className="mb-3 grid grid-cols-2 gap-2">
         {(Object.keys(MAP_STYLES) as MapStyleId[]).map((id) => (
           <button key={id} onClick={() => updateSettings({ mapStyle: id })}
@@ -49,7 +49,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
       <Check label="Anillo de planeo: hasta dónde llegas sin motor y qué campos quedan dentro" checked={settings.glideRing} onChange={(v) => updateSettings({ glideRing: v })} />
       <ChartOverlaySettings />
 
-      <h3 className="mt-5 mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Capas de Google Earth (KML/KMZ)</h3>
+      <h3 className="mt-5 mb-2 text-sm font-semibold">Capas de Google Earth (KML/KMZ)</h3>
       <div className="mb-3 grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1 text-sm font-semibold">
         {([["ruta", "Zonas de mi ruta"], ["todas", "Todas las zonas"]] as const).map(([v, label]) => (
           <button key={v} onClick={() => updateSettings({ zoneMode: v })}
@@ -65,7 +65,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
         {overlays.map((o) => (
           <div key={o.id} className="overflow-hidden rounded-xl bg-surface-2">
             <div className="flex items-center gap-2 border-b border-line px-3 py-2.5">
-              <input type="checkbox" className="size-5 accent-[var(--color-accent)]" checked={!hidden.has(o.id)} onChange={(e) => toggle(o.id, e.target.checked)} />
+              <input type="checkbox" className="check" checked={!hidden.has(o.id)} onChange={(e) => toggle(o.id, e.target.checked)} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{o.name}</span>
                 <span className="block text-xs text-muted">{o.data.features.length} elementos{o.builtin ? " · incluida" : ""}</span>
@@ -79,7 +79,7 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
                 {o.folders.map((f) => (
                   <li key={f}>
                     <label className="flex items-center gap-3 px-3 py-2 pl-10 text-sm">
-                      <input type="checkbox" className="size-4 accent-[var(--color-accent)]" checked={!hidden.has(`${o.id}::${f}`)} onChange={(e) => toggle(`${o.id}::${f}`, e.target.checked)} />
+                      <input type="checkbox" className="check" checked={!hidden.has(`${o.id}::${f}`)} onChange={(e) => toggle(`${o.id}::${f}`, e.target.checked)} />
                       <span className="inline-block size-2.5 shrink-0 rounded-full" style={{ background: folderColor(o.data, f) }} />
                       <span className="min-w-0 flex-1 truncate">{f}</span>
                     </label>
@@ -106,9 +106,9 @@ export function LayersPanel({ onClose }: { onClose: () => void }) {
 
 function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
   return (
-    <label className="flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-3 text-sm">
+    <label className="mb-2 flex items-center justify-between gap-3 rounded-xl bg-surface-2 px-3 py-3 text-sm">
       {label}
-      <input type="checkbox" className="size-5 shrink-0 accent-[var(--color-accent)]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
     </label>
   );
 }

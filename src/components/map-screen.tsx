@@ -22,7 +22,7 @@ import { DEFAULT_POSITION, formatCoord, type LatLon } from "@/lib/geo";
 import { loadAirports, type Airport } from "@/lib/airports";
 import {
   IconClose, IconCrosshair, IconDirect, IconLayers, IconMinus, IconNearest, IconNorth, IconPlane, IconPlus, IconRecord, IconRoute, IconStop, IconWind, IconDownload,
-  IconSun, IconMoon, IconPanelLeft, IconGlide,
+  IconSun, IconMoon, IconPanelLeft, IconGlide, IconMore, IconUp,
 } from "./icons";
 
 import { OfflinePanel, useOnline } from "./offline-panel";
@@ -50,6 +50,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
   const [follow, setFollow] = useState(true);
   const [trackUp, setTrackUp] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
+  const [moreTools, setMoreTools] = useState(false);
   const [gpsHintClosed, setGpsHintClosed] = useState(false);
   const glide = useGlide();
   const alt = useAltimeter();
@@ -114,11 +115,11 @@ export function MapScreen({ visible }: { visible: boolean }) {
   };
 
   return (
-    <div className={`absolute inset-0 flex ${visible ? "" : "invisible"}`}>
+    <div className={`absolute inset-0 flex ${nav.replay ? "[--dock-h:176px]" : ""} ${visible ? "" : "invisible"}`}>
       {settings.routePanel && (
         <aside className="pt-safe hidden w-[380px] shrink-0 flex-col border-r border-line bg-bg md:flex lg:w-[400px]">
-          <div className="flex items-center gap-3 border-b border-line py-3 pr-3 pl-5">
-            <h1 className="flex-1 text-xl font-bold">Ruta</h1>
+          <div className="flex items-center gap-3 pt-4 pr-3 pb-1 pl-5">
+            <h1 className="flex-1 text-2xl font-bold tracking-tight">Ruta</h1>
             <button onClick={() => updateSettings({ routePanel: false })} aria-label="Ocultar el panel de ruta" title="Ocultar el panel (mapa a pantalla completa)"
               className="flex min-h-11 items-center gap-2 rounded-xl bg-surface-2 px-3 text-sm font-semibold text-muted active:bg-surface-3">
               <IconPanelLeft width={20} height={20} /> Ocultar
@@ -147,20 +148,20 @@ export function MapScreen({ visible }: { visible: boolean }) {
         {recording && recordingStart && <RecordingBadge start={recordingStart} />}
 
         <div className="flex min-h-0 flex-1 items-stretch justify-between gap-2 p-3">
-          <div className="flex flex-col items-start gap-2">
+          <div className="flex min-w-0 flex-col items-start gap-2">
             {!settings.routePanel && (
               <button onClick={() => updateSettings({ routePanel: true })}
-                className="pointer-events-auto hidden min-h-12 items-center gap-2 rounded-xl border border-line bg-surface/90 px-4 text-sm font-semibold shadow-lg backdrop-blur active:bg-surface-3 md:flex">
+                className="float pointer-events-auto hidden min-h-13 items-center gap-2 rounded-2xl px-4 text-[15px] font-semibold active:bg-surface-3 md:flex">
                 <IconPanelLeft width={20} height={20} /> Ruta
-                {nav.route.length > 0 && <span className="rounded-full bg-route px-2 text-xs text-white">{nav.route.length}</span>}
+                {nav.route.length > 0 && <span className="rounded-full bg-route px-2 text-xs text-on-route">{nav.route.length}</span>}
               </button>
             )}
             <ChartOverlayChip />
             <GlideChip g={glide} onOpen={() => setPanel({ kind: "glide" })} />
           </div>
           {/* Vista y capas arriba; zoom y centrar abajo, cerca del pulgar. */}
-          <div className="pointer-events-auto ml-auto flex flex-col justify-between gap-2 overflow-y-auto">
-            <div className="flex flex-col gap-2">
+          <div className="pointer-events-auto -my-3 -mr-3 ml-auto flex shrink-0 flex-col justify-between gap-3 overflow-y-auto p-3 [scrollbar-width:none]">
+            <div className="float flex shrink-0 flex-col rounded-2xl p-1">
               <MapButton label={trackUp ? "Track arriba (toca para norte arriba)" : "Norte arriba (toca para track arriba)"} caption={trackUp ? "Track" : "Norte"} onClick={() => setTrackUp((v) => !v)}>
                 {trackUp ? <span className="text-[13px] font-bold">TRK</span> : <IconNorth width={22} height={22} className="text-bad" />}
               </MapButton>
@@ -169,23 +170,29 @@ export function MapScreen({ visible }: { visible: boolean }) {
                 <span className="text-[14px] font-bold">{settings.terrain3d ? "3D" : "2D"}</span>
               </MapButton>
               <MapButton label="Capas del mapa" caption="Capas" onClick={() => setPanel({ kind: "layers" })}><IconLayers width={22} height={22} /></MapButton>
-              <MapButton label="Viento (Windy)" caption="Viento" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={22} height={22} /></MapButton>
-              {settings.mode !== "sim" && <MapButton label={online ? "Usar sin conexión" : "Sin señal"} caption={online ? "Offline" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={22} height={22} /></MapButton>}
-              <MapButton label={settings.glideRing ? "Ocultar el anillo de planeo" : "Mostrar el anillo de planeo (hasta dónde llegas sin motor)"} caption="Planeo" active={settings.glideRing}
+              {/* En el celular no cabe todo: lo menos usado se abre con «Más». Lo que está encendido o avisa algo se ve siempre. */}
+              <MapButton more={!moreTools} label="Viento (Windy)" caption="Viento" onClick={() => setPanel({ kind: "windy", center: mapRef.current?.getCenter() ?? fix ?? DEFAULT_POSITION })}><IconWind width={22} height={22} /></MapButton>
+              {settings.mode !== "sim" && <MapButton more={!moreTools && online} label={online ? "Usar sin conexión" : "Sin señal"} caption={online ? "Offline" : "Sin señal"} warn={!online} onClick={() => setPanel({ kind: "offline" })}><IconDownload width={22} height={22} /></MapButton>}
+              <MapButton more={!moreTools && !settings.glideRing} label={settings.glideRing ? "Ocultar el anillo de planeo" : "Mostrar el anillo de planeo (hasta dónde llegas sin motor)"} caption="Planeo" active={settings.glideRing}
                 onClick={() => updateSettings({ glideRing: !settings.glideRing })}>
                 <IconGlide width={22} height={22} />
               </MapButton>
-              <MapButton label="Emergencia: códigos, 121.5, salvamento y aeródromo más cercano" caption="Emergencia" onClick={() => setPanel({ kind: "sos" })}>
-                <span className="text-[13px] font-extrabold text-bad">SOS</span>
-              </MapButton>
-              <MapButton label={settings.theme === "dia" ? "Pasar a modo noche" : "Pasar a modo día"} caption={settings.theme === "dia" ? "Noche" : "Día"}
+              <MapButton more={!moreTools} label={settings.theme === "dia" ? "Pasar a modo noche" : "Pasar a modo día"} caption={settings.theme === "dia" ? "Noche" : "Día"}
                 onClick={() => updateSettings({ theme: settings.theme === "dia" ? "noche" : "dia" })}>
                 {settings.theme === "dia" ? <IconMoon width={22} height={22} /> : <IconSun width={22} height={22} />}
               </MapButton>
+              <button aria-label={moreTools ? "Mostrar menos botones" : "Más botones: viento, offline, planeo y día/noche"} aria-expanded={moreTools} onClick={() => setMoreTools((v) => !v)}
+                className="flex size-11 items-center justify-center rounded-xl text-muted active:bg-surface-3 md:hidden">
+                {moreTools ? <IconUp width={22} height={22} /> : <IconMore width={22} height={22} />}
+              </button>
+              <MapButton label="Emergencia: códigos, 121.5, salvamento y aeródromo más cercano" onClick={() => setPanel({ kind: "sos" })}>
+                <span className="text-[14px] font-extrabold text-bad">SOS</span>
+              </MapButton>
             </div>
-            <div className="flex flex-col gap-2">
-              <MapButton label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={24} height={24} /></MapButton>
-              <MapButton label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={24} height={24} /></MapButton>
+            <div className="float flex shrink-0 flex-col rounded-2xl p-1">
+              {/* Con «Más» abierto en un celular no caben; para el zoom están los dos dedos. */}
+              <MapButton more={moreTools} label="Acercar" onClick={() => mapRef.current?.zoomIn()}><IconPlus width={24} height={24} /></MapButton>
+              <MapButton more={moreTools} label="Alejar" onClick={() => mapRef.current?.zoomOut()}><IconMinus width={24} height={24} /></MapButton>
               <MapButton label="Centrar en el avión" active={follow} disabled={!fix}
                 onClick={() => { setFollow(true); if (fix) mapRef.current?.flyTo(fix); }}>
                 <IconCrosshair width={24} height={24} />
@@ -195,7 +202,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </div>
 
         {nav.replay ? <ReplayBar /> : (
-        <div className="pointer-events-auto grid grid-cols-4 gap-2 px-3 pb-3 md:mx-auto md:w-full md:max-w-[560px] md:grid-cols-3">
+        <div className="float pointer-events-auto mx-3 mb-3 grid grid-cols-4 gap-1 rounded-3xl p-1.5 md:mx-auto md:w-[min(500px,calc(100%-24px))] md:grid-cols-3">
           <Action label="Direct-To" onClick={() => setPanel({ kind: "direct" })} highlight={!!nav.target}><IconDirect /></Action>
           <Action label="Cercanos" onClick={() => setPanel({ kind: "nearest" })}><IconNearest /></Action>
           <Action label="Ruta" className="md:hidden" onClick={() => setPanel({ kind: "route" })} badge={nav.route.length || undefined}><IconRoute /></Action>
@@ -289,7 +296,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
       {panel?.kind === "windy" && <WindyPanel center={panel.center} onClose={() => setPanel(null)} />}
 
       {!fix && visible && (nav.status === "denied" || nav.status === "error") && !panel && !gpsHintClosed && (
-        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl md:left-auto md:w-96 border border-line bg-surface/95 p-3 text-sm">
+        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-2xl md:left-auto md:w-96 border border-line bg-surface p-4 shadow-2xl text-sm">
           <p className="flex items-center gap-2 font-semibold">
             <IconPlane width={18} height={18} /> Sin posición
             <button onClick={() => setGpsHintClosed(true)} className="ml-auto text-muted" aria-label="Cerrar aviso"><IconClose width={18} height={18} /></button>
@@ -302,7 +309,7 @@ export function MapScreen({ visible }: { visible: boolean }) {
         </div>
       )}
       {!fix && visible && nav.status === "simwait" && !panel && !gpsHintClosed && (
-        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-xl md:left-auto md:w-96 border border-accent/40 bg-surface/95 p-3 text-sm">
+        <div className="pointer-events-auto absolute inset-x-3 bottom-24 rounded-2xl md:left-auto md:w-96 border border-line bg-surface p-4 shadow-2xl text-sm">
           <p className="flex items-center gap-2 font-semibold">
             <IconPlane width={18} height={18} /> Esperando el simulador
             <button onClick={() => setGpsHintClosed(true)} className="ml-auto text-muted" aria-label="Cerrar aviso"><IconClose width={18} height={18} /></button>
@@ -334,13 +341,14 @@ function FeatureDescription({ text }: { text: string }) {
 
 const shortCoord = (p: LatLon) => `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`;
 
-function MapButton({ children, label, caption, onClick, active, disabled, warn }: { children: React.ReactNode; label: string; caption?: string; onClick: () => void; active?: boolean; disabled?: boolean; warn?: boolean }) {
+/** Botón dentro de un grupo flotante. «more»: escondido en el celular mientras no se abra «Más». */
+function MapButton({ children, label, caption, onClick, active, disabled, warn, more }: { children: React.ReactNode; label: string; caption?: string; onClick: () => void; active?: boolean; disabled?: boolean; warn?: boolean; more?: boolean }) {
   return (
     <button aria-label={label} title={label} onClick={onClick} disabled={disabled}
-      className={`flex w-12 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border border-line shadow-lg backdrop-blur disabled:opacity-40 md:w-14 ${caption ? "h-12 md:h-[60px]" : "h-12 md:h-14"} ${
-        active ? "bg-accent text-bg" : warn ? "bg-warn text-bg" : "bg-surface/90 active:bg-surface-3"}`}>
+      className={`${more ? "hidden md:flex" : "flex"} size-11 shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl disabled:opacity-40 md:w-14 ${caption ? "md:h-[50px]" : ""} ${
+        active ? "bg-accent text-bg" : warn ? "bg-warn text-bg" : "active:bg-surface-3"}`}>
       {children}
-      {caption && <span className="hidden text-[10px] leading-none font-semibold md:block">{caption}</span>}
+      {caption && <span className="hidden text-[11px] leading-none font-semibold md:block">{caption}</span>}
     </button>
   );
 }
@@ -348,11 +356,11 @@ function MapButton({ children, label, caption, onClick, active, disabled, warn }
 function Action({ children, label, onClick, highlight, danger, badge, className = "" }: { children: React.ReactNode; label: string; onClick: () => void; highlight?: boolean; danger?: boolean; badge?: number; className?: string }) {
   return (
     <button onClick={onClick}
-      className={`${className} relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-semibold shadow-lg backdrop-blur active:scale-95 md:min-h-16 md:text-sm ${
-        danger ? "border-bad bg-bad/20 text-bad" : highlight ? "border-route bg-route/20 text-route" : "border-line bg-surface/90"}`}>
+      className={`${className} relative flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-[18px] text-xs font-semibold transition-transform active:scale-95 lg:flex-row lg:gap-2.5 lg:text-[15px] ${
+        danger ? "bg-bad/20 text-bad" : highlight ? "bg-route text-on-route" : "active:bg-surface-3"}`}>
       {children}
       {label}
-      {badge != null && <span className="absolute top-1 right-2 rounded-full bg-route px-1.5 text-[10px] text-white">{badge}</span>}
+      {badge != null && <span className="absolute top-1 right-[calc(50%-1.6rem)] min-w-5 rounded-full bg-route px-1 text-center text-[11px] leading-5 font-bold text-on-route">{badge}</span>}
     </button>
   );
 }
@@ -366,9 +374,9 @@ function RecordingBadge({ start }: { start: number }) {
   const s = Math.max(0, Math.floor((now - start) / 1000));
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
   return (
-    <div className="mx-auto mt-2 flex items-center gap-2 rounded-full bg-bad/90 px-3 py-1 text-xs font-bold text-white">
+    <div className="mx-auto mt-2 flex items-center gap-2 rounded-full bg-[#c9183a] px-3.5 py-1.5 font-mono text-sm font-semibold text-white shadow-lg">
       <span className="size-2 animate-pulse rounded-full bg-white" />
-      GRABANDO {hh}:{String(mm).padStart(2, "0")}:{String(ss).padStart(2, "0")}
+      Grabando {hh}:{String(mm).padStart(2, "0")}:{String(ss).padStart(2, "0")}
     </div>
   );
 }

@@ -65,7 +65,7 @@ export function flightCatOf(data: AeroData | null): FlightCat | null {
 
 export function CatBadge({ cat, className = "" }: { cat: FlightCat | null; className?: string }) {
   if (!cat) return null;
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${CAT_STYLE[cat]} ${className}`}>{cat}</span>;
+  return <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${CAT_STYLE[cat]} ${className}`}>{cat}</span>;
 }
 
 /** METAR, TAF y NOTAM del aeródromo. «part» muestra solo la meteorología o solo los NOTAM (pestañas de la ficha). */
@@ -82,7 +82,7 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
   return (
     <section>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold tracking-wider text-muted uppercase">{part === "wx" ? "Meteorología" : part === "notam" ? "NOTAM" : "Meteorología y NOTAM"}</h3>
+        <h3 className="text-sm font-semibold">{part === "wx" ? "Meteorología" : part === "notam" ? "NOTAM" : "Meteorología y NOTAM"}</h3>
         <button onClick={load} disabled={state === "loading"} className="rounded-lg bg-surface-2 px-3 py-2 text-sm font-semibold text-accent disabled:opacity-60">
           {state === "loading" ? "Consultando…" : "Actualizar"}
         </button>
@@ -99,8 +99,8 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
           <div className="rounded-xl bg-surface-2 p-3">
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-xs font-semibold text-muted">METAR</span>
-              {cat && <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${CAT_STYLE[cat]}`}>{cat}</span>}
-              <span className="ml-auto text-[11px] text-muted">{data.metar ? `${fmtUtc(data.metar.time)} · ${ago(data.metar.time, now)}` : ""}</span>
+              {cat && <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${CAT_STYLE[cat]}`}>{cat}</span>}
+              <span className="ml-auto text-xs text-muted">{data.metar ? `${fmtUtc(data.metar.time)} · ${ago(data.metar.time, now)}` : ""}</span>
             </div>
             {data.metar && metar ? (
               <>
@@ -122,9 +122,9 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
             <div className="mb-1.5 flex items-center gap-2">
               <span className="text-xs font-semibold text-muted">TAF</span>
               {data.taf?.station && data.taf.station !== icao && (
-                <span className="rounded bg-surface-3 px-1.5 py-0.5 text-[11px] font-semibold">más cercano: {data.taf.station} · {data.taf.distNm} NM</span>
+                <span className="rounded bg-surface-3 px-1.5 py-0.5 text-xs font-semibold">más cercano: {data.taf.station} · {data.taf.distNm} NM</span>
               )}
-              <span className="ml-auto text-[11px] text-muted">{data.taf ? `emitido ${fmtUtc(data.taf.time)}` : ""}</span>
+              <span className="ml-auto text-xs text-muted">{data.taf ? `emitido ${fmtUtc(data.taf.time)}` : ""}</span>
             </div>
             {data.taf ? (
               <pre className="font-mono text-xs whitespace-pre-wrap text-text/90">{formatTaf(data.taf.raw)}</pre>
@@ -139,7 +139,7 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
             <button className="flex w-full items-center gap-2 text-left" onClick={() => setShowNotams(!showNotams)} aria-expanded={showNotams}>
               <span className="text-xs font-semibold text-muted">NOTAM</span>
               {data.notams && (
-                <span className={`rounded px-1.5 py-0.5 text-[11px] font-bold ${data.notams.length ? "bg-warn/20 text-warn" : "bg-good/20 text-good"}`}>
+                <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${data.notams.length ? "bg-warn/20 text-warn" : "bg-good/20 text-good"}`}>
                   {data.notams.length ? `${data.notams.length} publicados` : "Ninguno"}
                 </span>
               )}
@@ -150,7 +150,7 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
               <ul className="mt-2 space-y-2">
                 {data.notams.map((n, i) => (
                   <li key={`${n.id}-${i}`} className="rounded-lg bg-surface p-2">
-                    <div className="mb-1 font-mono text-[11px] font-semibold">{n.id}</div>
+                    <div className="mb-1 font-mono text-xs font-semibold">{n.id}</div>
                     {now > 0 && <NotamWhenBox w={notamWhen(n, now)} />}
                     <p className="font-mono text-xs break-words whitespace-pre-wrap">
                       {n.text.split(/(\bCLSD\b|\bCLOSED\b|\bU\/S\b|\bCERRAD[OA]\b)/).map((part, j) =>
@@ -162,7 +162,7 @@ export function AeroInfo({ icao, lat, lon, part = "all", aero }: { icao: string;
             )}
           </div>
           )}
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             METAR y TAF: NOAA Aviation Weather Center. NOTAM: {data.notamSource ?? "IFIS DGAC / FAA"}. Información de apoyo: confirma con la DGAC antes de volar.
             {data.fetchedAt && ` Consultado ${ago(data.fetchedAt, now)}.`}
           </p>
@@ -183,7 +183,7 @@ const WHEN_STYLE: Record<NotamWhen["kind"], string> = {
 /** Cuándo aplica el NOTAM: Hoy / Mañana / Otro día, con el horario en hora de Chile y en UTC. */
 function NotamWhenBox({ w }: { w: NotamWhen }) {
   return (
-    <div className="mb-1.5 rounded-md border border-surface-3 px-2 py-1.5 text-[11px]">
+    <div className="mb-1.5 rounded-md border border-surface-3 px-2 py-1.5 text-xs">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${WHEN_STYLE[w.kind]}`}>{w.label}</span>
         <span className="font-semibold">{w.status}</span>
@@ -203,7 +203,7 @@ function NotamWhenBox({ w }: { w: NotamWhen }) {
 function Item({ k, v, wide }: { k: string; v: string; wide?: boolean }) {
   return (
     <div className={wide ? "col-span-2" : ""}>
-      <dt className="text-[10px] tracking-wider text-muted uppercase">{k}</dt>
+      <dt className="text-[11px] text-muted">{k}</dt>
       <dd className="font-medium">{v}</dd>
     </div>
   );

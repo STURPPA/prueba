@@ -51,7 +51,7 @@ export function FlightPlanPanel({ route, legAlt, vfr, eetHours, departInH }: { r
   return (
     <section className="rounded-xl bg-surface-2 p-3">
       <button className="flex w-full items-center justify-between text-left" onClick={() => setOpen((o) => !o)}>
-        <span className="text-xs font-semibold tracking-wider text-muted uppercase">Plan de vuelo (FPL)</span>
+        <span className="text-xs font-semibold text-muted">Plan de vuelo (FPL)</span>
         <span className="text-sm font-semibold text-accent">{open ? "Ocultar" : "Armar"}</span>
       </button>
       {open && fpl && eobt && (
@@ -77,7 +77,7 @@ export function FlightPlanPanel({ route, legAlt, vfr, eetHours, departInH }: { r
           <Button className="w-full" onClick={() => { navigator.clipboard?.writeText(fpl.text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {}); }}>
             {copied ? "Copiado ✓" : "Copiar plan de vuelo"}
           </Button>
-          <p className="text-[11px] text-muted">
+          <p className="text-xs text-muted">
             {vfr ? "VFR" : "IFR"} · velocidad y nivel del plan de la ruta · EOBT {String(eobt.getUTCHours()).padStart(2, "0")}{String(eobt.getUTCMinutes()).padStart(2, "0")} UTC.
             AIP Chile ENR 1.10: preséntalo a la ARO al menos 30 min antes de salir; vale 2 h desde la EOBT. Revísalo antes de enviarlo.
           </p>
