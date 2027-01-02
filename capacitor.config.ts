@@ -1,11 +1,12 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-// App de iPad/iPhone: es un "envoltorio" que abre la Rumbo publicada en Vercel.
+// App de iPad/iPhone: es un "envoltorio" que abre la FlyWithFer publicada en Vercel.
 // Así cada cambio que se publica en la web llega solo a la app, sin recompilar ni reinstalar.
 // Lo único que va dentro de la app es ios-shell/ (la pantalla de "sin conexión").
 const config: CapacitorConfig = {
+  // No cambiar: con otro identificador iOS la instala como otra app y se pierde lo guardado.
   appId: "cl.rumbo.app",
-  appName: "Rumbo",
+  appName: "FlyWithFer",
   webDir: "ios-shell",
   server: {
     url: "https://prueba-one-umber.vercel.app",

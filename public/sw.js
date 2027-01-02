@@ -1,4 +1,4 @@
-// Service worker de Rumbo: la app, los datos, las cartas y los mapas descargados
+// Service worker de FlyWithFer: la app, los datos, las cartas y los mapas descargados
 // funcionan sin conexión (en vuelo no hay señal).
 const VERSION = "rumbo-v7";
 const STATIC = `${VERSION}-static`;

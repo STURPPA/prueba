@@ -21,7 +21,7 @@ async function loadStations(): Promise<AltStation[]> {
 }
 
 /**
- * Pide el pronóstico al servidor de Rumbo y, si no lo consigue, directo a Open-Meteo desde el equipo: el
+ * Pide el pronóstico al servidor de FlyWithFer y, si no lo consigue, directo a Open-Meteo desde el equipo: el
  * cupo gratis es por dirección IP y la del servidor es compartida, así que puede agotarse por uso ajeno.
  */
 async function fetchProfiles(points: LatLon[]): Promise<AltProfile[]> {
@@ -109,7 +109,7 @@ export function AltimeterPanel({ est, onClose }: { est: AltEstimate | null; onCl
             ))}
           </div>
           {!est && settings.altRef !== "gps" && (
-            <p className="mb-3 text-sm text-warn">Falta el pronóstico de presión para esta zona. Abre Rumbo con señal y GPS antes de despegar: se baja solo y sirve unas 12 horas sin conexión. Mientras, se muestra la altitud del GPS.</p>
+            <p className="mb-3 text-sm text-warn">Falta el pronóstico de presión para esta zona. Abre FlyWithFer con señal y GPS antes de despegar: se baja solo y sirve unas 12 horas sin conexión. Mientras, se muestra la altitud del GPS.</p>
           )}
         </>
       )}

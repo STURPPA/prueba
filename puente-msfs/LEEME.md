@@ -1,6 +1,6 @@
-# Puente Rumbo · Microsoft Flight Simulator 2020
+# Puente FlyWithFer · Microsoft Flight Simulator 2020
 
-Lleva la posición del avión del simulador a Rumbo, en el mismo PC o en el celular.
+Lleva la posición del avión del simulador a FlyWithFer, en el mismo PC o en el celular.
 
 ## Instalar (una sola vez)
 
@@ -10,16 +10,16 @@ Lleva la posición del avión del simulador a Rumbo, en el mismo PC o en el celu
 ## Usar
 
 1. Abre **Microsoft Flight Simulator 2020** y entra a un vuelo.
-2. Haz doble clic en **iniciar.bat**. La primera vez instala lo necesario (tarda un minuto) y te pide la dirección de tu Rumbo (la de Vercel, por ejemplo `https://prueba-one-umber.vercel.app`). Se guarda en `config.json`.
-3. **En el mismo PC:** abre Rumbo en Chrome o Edge → Perfil → activa «Microsoft Flight Simulator».
+2. Haz doble clic en **iniciar.bat**. La primera vez instala lo necesario (tarda un minuto) y te pide la dirección de tu FlyWithFer (la de Vercel, por ejemplo `https://prueba-one-umber.vercel.app`). Se guarda en `config.json`.
+3. **En el mismo PC:** abre FlyWithFer en Chrome o Edge → Perfil → activa «Microsoft Flight Simulator».
    **En el celular:** conéctalo a la misma wifi y abre la dirección que muestra el puente, por ejemplo `http://192.168.1.20:8765/simulador`.
-4. Arriba en Rumbo verás «MSFS» en verde cuando lleguen los datos.
+4. Arriba en FlyWithFer verás «MSFS» en verde cuando lleguen los datos.
 
 Si Windows pregunta por el firewall, permite el acceso en **redes privadas** (lo necesita el celular).
 
 ## Plan de vuelo
 
-En Rumbo, arma la ruta (con SID, STAR o IAC si quieres) → «Plan para Flight Simulator (.PLN)». En el simulador, en el mapa mundial, usa **Cargar / Load** y elige el archivo. Los puntos de los procedimientos van como puntos de usuario con su posición exacta.
+En FlyWithFer, arma la ruta (con SID, STAR o IAC si quieres) → «Plan para Flight Simulator (.PLN)». En el simulador, en el mapa mundial, usa **Cargar / Load** y elige el archivo. Los puntos de los procedimientos van como puntos de usuario con su posición exacta.
 
 ## Probar sin el simulador
 

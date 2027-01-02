@@ -119,7 +119,7 @@ export function ProfileSettings() {
       <section className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm">
         <p className="font-semibold text-warn">Aviso importante</p>
         <p className="mt-1 text-muted">
-          Rumbo es una ayuda de conciencia situacional, no un instrumento certificado. {settings.magnetic !== false ? "Los rumbos se muestran magnéticos (°M) con la declinación del modelo WMM2025." : "Los rumbos se muestran como verdaderos (°T)."}
+          FlyWithFer es una ayuda de conciencia situacional, no un instrumento certificado. {settings.magnetic !== false ? "Los rumbos se muestran magnéticos (°M) con la declinación del modelo WMM2025." : "Los rumbos se muestran como verdaderos (°T)."}
           Planifica siempre con cartas y publicaciones oficiales.
         </p>
       </section>

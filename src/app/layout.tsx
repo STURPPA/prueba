@@ -9,10 +9,10 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 const mono = JetBrains_Mono({ variable: "--font-mono-nums", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Rumbo · Navegación VFR",
+  title: "FlyWithFer · Navegación VFR",
   description: "Navegación para aviación general: mapa, Direct-To, aeródromos cercanos y registro de vuelos.",
-  applicationName: "Rumbo",
-  appleWebApp: { capable: true, title: "Rumbo", statusBarStyle: "black-translucent" },
+  applicationName: "FlyWithFer",
+  appleWebApp: { capable: true, title: "FlyWithFer", statusBarStyle: "black-translucent" },
 };
 
 export const viewport: Viewport = {

@@ -1,6 +1,6 @@
 import type { Waypoint } from "@/components/nav-provider";
 
-// Plan de vuelo OACI (formulario FPL, casillas 7 a 19) armado desde la ruta de Rumbo.
+// Plan de vuelo OACI (formulario FPL, casillas 7 a 19) armado desde la ruta de FlyWithFer.
 // AIP Chile ENR 1.10: se presenta a la ARO al menos 30 min antes de la salida y vale 2 h desde la
 // hora estimada de salida (EOBT).
 

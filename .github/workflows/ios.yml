@@ -1,7 +1,7 @@
-# Compila la app de iPad/iPhone (Rumbo.ipa) SIN firmar, para instalarla con Sideloadly o AltStore
-# usando un Apple ID gratis. El resultado queda en Releases → "Rumbo para iPad" → Rumbo.ipa.
+# Compila la app de iPad/iPhone (FlyWithFer.ipa) SIN firmar, para instalarla con Sideloadly o AltStore
+# usando un Apple ID gratis. El resultado queda en Releases → "FlyWithFer para iPad" → FlyWithFer.ipa.
 #
-# La app abre la Rumbo publicada en Vercel, así que los cambios de la web NO necesitan recompilar.
+# La app abre la FlyWithFer publicada en Vercel, así que los cambios de la web NO necesitan recompilar.
 # Solo corre cuando cambia la parte nativa (carpetas ios/ e ios-shell/) o a mano desde Actions,
 # para gastar pocos minutos de macOS.
 name: App iPad (iOS)
@@ -60,17 +60,17 @@ jobs:
             | tail -n 60
           test -d build/Build/Products/Release-iphoneos/App.app
 
-      - name: Empaquetar Rumbo.ipa
+      - name: Empaquetar FlyWithFer.ipa
         run: |
           mkdir Payload
           cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry Rumbo.ipa Payload
-          ls -lh Rumbo.ipa
+          zip -qry FlyWithFer.ipa Payload
+          ls -lh FlyWithFer.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Rumbo-ipa
-          path: Rumbo.ipa
+          name: FlyWithFer-ipa
+          path: FlyWithFer.ipa
           retention-days: 30
 
       - name: Publicar en Releases
@@ -78,7 +78,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete ipad --yes --cleanup-tag || true
-          gh release create ipad Rumbo.ipa \
+          gh release create ipad FlyWithFer.ipa \
             --target "$GITHUB_SHA" \
-            --title "Rumbo para iPad" \
-            --notes "Archivo para instalar Rumbo en el iPad con Sideloadly (compilación ${{ github.run_number }}). Descarga Rumbo.ipa aquí abajo, en Assets."
+            --title "FlyWithFer para iPad" \
+            --notes "Archivo para instalar FlyWithFer en el iPad con Sideloadly (compilación ${{ github.run_number }}). Descarga FlyWithFer.ipa aquí abajo, en Assets."

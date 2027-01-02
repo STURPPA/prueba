@@ -7,7 +7,7 @@ import CoreLocation
 /// GPS del iPhone en un iPad sin GPS. La misma app va en los dos equipos: el iPhone «envía» y el iPad «recibe».
 /// Va por Bluetooth de baja energía y no por la red, así que:
 /// - no usa internet ni señal, y el iPad puede seguir conectado al Wi‑Fi compartido del iPhone;
-/// - no hay que emparejar nada en Ajustes de iOS: el iPad busca el servicio de Rumbo y se conecta solo.
+/// - no hay que emparejar nada en Ajustes de iOS: el iPad busca el servicio de FlyWithFer y se conecta solo.
 /// El iPhone sigue enviando con la pantalla bloqueada (modos de segundo plano location y bluetooth-peripheral),
 /// mientras no se cierre la app. Lo recibido entra a RumboTrackPlugin en lugar del GPS propio, de modo que el
 /// mapa y la grabación no cambian. Todo corre en el hilo principal.

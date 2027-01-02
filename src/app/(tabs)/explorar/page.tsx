@@ -1,7 +1,7 @@
 import { PageHeader } from "@/components/page-header";
 import { ExploreAirports } from "@/components/explore-airports";
 
-export const metadata = { title: "Aeródromos · Rumbo" };
+export const metadata = { title: "Aeródromos · FlyWithFer" };
 
 export default function ExplorePage() {
   return (

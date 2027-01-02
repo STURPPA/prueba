@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>es</string>
 	<key>CFBundleDisplayName</key>
-        <string>Rumbo</string>
+        <string>FlyWithFer</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,9 +34,9 @@
 		<string>arm64</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rumbo usa el GPS para mostrar tu posición, velocidad y rumbo en el mapa, y para grabar tu vuelo o enviar tu posición a tu iPad aunque bloquees la pantalla.</string>
+	<string>FlyWithFer usa el GPS para mostrar tu posición, velocidad y rumbo en el mapa, y para grabar tu vuelo o enviar tu posición a tu iPad aunque bloquees la pantalla.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Rumbo usa Bluetooth para pasar la posición del GPS de tu iPhone a tu iPad, sin internet.</string>
+	<string>FlyWithFer usa Bluetooth para pasar la posición del GPS de tu iPhone a tu iPad, sin internet.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

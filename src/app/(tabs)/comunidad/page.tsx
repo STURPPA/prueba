@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 
-export const metadata = { title: "Comunidad · Rumbo" };
+export const metadata = { title: "Comunidad · FlyWithFer" };
 
 export default function CommunityPage() {
   return (

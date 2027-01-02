@@ -40,7 +40,7 @@ function decodeBasic(header: string | null): [string, string] | null {
 
 const page = (title: string, body: string) =>
   `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Rumbo</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0e13;color:#e8eef5;font:16px system-ui,sans-serif">
+<title>FlyWithFer</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0e13;color:#e8eef5;font:16px system-ui,sans-serif">
 <div style="max-width:340px;padding:24px;text-align:center"><h1 style="font-size:22px;margin:0 0 8px">${title}</h1>
 <p style="color:#9aa8b8;line-height:1.5;margin:0">${body}</p></div></body></html>`;
 
@@ -56,10 +56,11 @@ export async function proxy(request: NextRequest) {
   if (await valid(decodeBasic(request.headers.get("authorization")))) return NextResponse.next();
 
   return new NextResponse(
-    page("Rumbo es privado", "Necesitas usuario y contraseña para entrar. Recarga la página para intentarlo de nuevo."),
+    page("FlyWithFer es privado", "Necesitas usuario y contraseña para entrar. Recarga la página para intentarlo de nuevo."),
     {
       status: 401,
       headers: {
+        // El nombre viejo se queda a propósito: si cambia, cada equipo vuelve a pedir la clave guardada.
         "www-authenticate": 'Basic realm="Rumbo", charset="UTF-8"',
         "content-type": "text/html; charset=utf-8",
         "x-robots-tag": "noindex",
