@@ -9,6 +9,7 @@ import { sameFlight } from "@/lib/gpx";
 import { nativeTrack, type NativePoint } from "@/lib/native-track";
 import { phoneLink, type LinkInfo, type LinkRole } from "@/lib/phone-link";
 import { filterFix, newFilter } from "@/lib/gps-filter";
+import { findInRoute, followRoute, isFlying, joinIndex, keepIds, startsHere, type FollowState } from "@/lib/route-follow";
 import type { AltRef } from "@/lib/altimetry";
 import { DEFAULT_FPL, type FplAircraft } from "@/lib/fpl";
 
@@ -35,6 +36,8 @@ export type Waypoint = LatLon & {
   note?: string;
   /** Procedimiento del AIP del que viene el punto. */
   proc?: "SID" | "STAR" | "IAC" | "AWY";
+  /** Punto de comienzo tomado de la posición del avión («Mi posición»). */
+  here?: boolean;
   /** Altitud (ft) del tramo que llega a este punto, puesta a mano; manda sobre la automática. */
   legAltFt?: number;
   /** Altitud (ft) calculada para ese tramo (terreno + nivel de crucero, o el perfil del procedimiento). */
@@ -148,8 +151,14 @@ type NavState = {
   removeFromRoute: (id: string) => void;
   moveInRoute: (id: string, delta: -1 | 1) => void;
   clearRoute: () => void;
-  activateRoute: (fromIndex?: number) => void;
-  replaceRoute: (wps: Omit<Waypoint, "id">[]) => void;
+  /** Sigue la ruta hacia ese punto; sin índice, elige el tramo que corresponde a la posición del avión. */
+  activateRoute: (index?: number) => void;
+  /** Pone la posición actual del avión como comienzo de la ruta. */
+  startFromHere: () => void;
+  /** Índice del punto activo en la ruta (los anteriores ya se volaron), o −1 si no se está siguiendo. */
+  activeIdx: number;
+  /** Cambia la ruta entera. Si se estaba siguiendo, se sigue desde donde va el avión. */
+  replaceRoute: (wps: Omit<Waypoint, "id">[], opts?: { rejoin?: boolean }) => void;
   /** Cambia datos de un punto de la ruta sin cambiar su id (p. ej. la altitud de su tramo). */
   updateWaypoint: (id: string, patch: Partial<Omit<Waypoint, "id">>) => void;
   startRecording: () => void;
@@ -175,6 +184,15 @@ export function useNav() {
   const ctx = useContext(NavContext);
   if (!ctx) throw new Error("useNav debe usarse dentro de NavProvider");
   return ctx;
+}
+
+/** Última posición, si es reciente (la guardada de otro día no sirve para partir una ruta). */
+const recent = (f: Fix | null) => (f && Math.abs(Date.now() - f.time) < 60000 ? f : null);
+
+/** Punto de comienzo en la posición del avión, con la hora en que se tomó. */
+function herePoint(f: Fix): Waypoint {
+  const hhmm = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", hour12: false });
+  return { id: uid(), lat: f.lat, lon: f.lon, name: `Mi posición ${hhmm}`, here: true };
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -449,15 +467,35 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const activeIdx = useMemo(() => (target ? route.findIndex((w) => w.id === target.id) : -1), [route, target]);
+
   const directTo = useCallback((wp: Omit<Waypoint, "id"> | null) => {
-    setTarget(wp ? { ...wp, id: uid() } : null);
-  }, []);
+    // Directo a un punto de la ruta que se va siguiendo: se salta hasta él y después sigue la ruta.
+    const k = wp && activeIdx >= 0 ? findInRoute(route, wp, activeIdx) : -1;
+    setTarget(k >= 0 ? route[k] : wp ? { ...wp, id: uid() } : null);
+  }, [route, activeIdx]);
 
   const addToRoute = useCallback((wp: Omit<Waypoint, "id">) => {
-    setRoute((r) => [...r, { ...wp, id: uid() }]);
+    const f = recent(lastFix.current);
+    const here = f && startsHere(f, wp) ? herePoint(f) : null;
+    const next = { ...wp, id: uid() };
+    // En vuelo la ruta nueva parte de donde va el avión, como un Direct-To.
+    setRoute((r) => (r.length === 0 && here ? [here, next] : [...r, next]));
   }, []);
 
-  const removeFromRoute = useCallback((id: string) => setRoute((r) => r.filter((w) => w.id !== id)), []);
+  const startFromHere = useCallback(() => {
+    const f = recent(lastFix.current);
+    if (!f) return;
+    const here = herePoint(f);
+    setRoute((r) => [here, ...(r[0]?.here ? r.slice(1) : r)]);
+  }, []);
+
+  const removeFromRoute = useCallback((id: string) => {
+    // Al quitar el punto activo, se sigue con el que venía después.
+    const i = route.findIndex((w) => w.id === id);
+    if (i >= 0 && target?.id === id) setTarget(route[i + 1] ?? null);
+    setRoute((r) => r.filter((w) => w.id !== id));
+  }, [route, target]);
   const moveInRoute = useCallback((id: string, delta: -1 | 1) => {
     setRoute((r) => {
       const i = r.findIndex((w) => w.id === id);
@@ -469,9 +507,14 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
   const clearRoute = useCallback(() => setRoute([]), []);
-  const replaceRoute = useCallback((wps: Omit<Waypoint, "id">[]) => {
-    setRoute(wps.map((w) => ({ ...w, id: uid() })));
-  }, []);
+  const replaceRoute = useCallback((wps: Omit<Waypoint, "id">[], opts?: { rejoin?: boolean }) => {
+    const next = keepIds(route, wps, uid);
+    setRoute(next);
+    // Cambiar la aerovía, la llegada o una escala en vuelo no debe cortar el seguimiento.
+    if (activeIdx >= 0 && next.length && (opts?.rejoin || !next.some((w) => w.id === target?.id))) {
+      setTarget(next[joinIndex(recent(lastFix.current), next)]);
+    }
+  }, [route, activeIdx, target]);
 
   const updateWaypoint = useCallback((id: string, patch: Partial<Omit<Waypoint, "id">>) => {
     setRoute((r) => r.map((w) => {
@@ -484,8 +527,17 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
 
   /** Navegar la ruta: el objetivo pasa a ser un punto de la ruta (mismo id). */
   const activateRoute = useCallback(
-    (fromIndex = 0) => {
-      if (route[fromIndex]) setTarget(route[fromIndex]);
+    (index?: number) => {
+      const f = recent(lastFix.current);
+      const i = index ?? joinIndex(f, route);
+      if (!route[i]) return;
+      setTarget(route[i]);
+      // «Mi posición» se actualiza al partir, para que la línea salga de donde está el avión ahora. Con
+      // procedimientos no, porque se volvería a buscar la aerovía.
+      if (index == null && i === 1 && f && isFlying(f) && route[0].here && !route.some((w) => w.proc)) {
+        const { lat, lon, name } = herePoint(f);
+        setRoute((r) => (r[0]?.here ? [{ ...r[0], lat, lon, name }, ...r.slice(1)] : r));
+      }
     },
     [route],
   );
@@ -601,17 +653,23 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     [fix, target],
   );
 
-  // Secuenciado automático: al llegar a menos de 1 NM de un punto de la ruta, pasa al siguiente.
+  // Secuenciado automático: cuándo un punto queda volado y el activo pasa a ser el siguiente (ver route-follow).
+  const follow = useRef<FollowState | null>(null);
+  const followTime = useRef<number | null>(null);
   useEffect(() => {
     // Durante la repetición la ruta guardada no se toca.
-    if (replaying || !toTarget || !target || toTarget.distNm > 1) return;
-    const i = route.findIndex((w) => w.id === target.id);
-    if (i >= 0 && i < route.length - 1) setTarget(route[i + 1]); // eslint-disable-line react-hooks/set-state-in-effect
-  }, [toTarget, target, route, replaying]);
+    if (replaying || !fix) return;
+    const before = followTime.current;
+    if (!fix.estimated) followTime.current = fix.time;
+    if (activeIdx < 0) { follow.current = null; return; }
+    const r = followRoute(follow.current, before, fix, route, activeIdx);
+    follow.current = r.state;
+    if (r.idx !== activeIdx) setTarget(route[r.idx]);
+  }, [fix, activeIdx, route, replaying]);
 
   const value: NavState = {
     hydrated, setMode, fix, status, target, route, recording, recordingStart, flights, settings, toTarget,
-    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, replaceRoute, updateWaypoint,
+    directTo, addToRoute, removeFromRoute, moveInRoute, clearRoute, activateRoute, startFromHere, activeIdx, replaceRoute, updateWaypoint,
     startRecording, stopRecording, deleteFlight, importFlights, replay, startReplay, stopReplay, updateReplay, updateSettings,
     link, setLinkRole,
   };
